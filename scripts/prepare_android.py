@@ -69,6 +69,33 @@ for app, (package, activity_file) in apps.items():
             gradle_text += ('\ndependencies {\n' +
                             '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")\n' +
                             '}\n')
+    # Sign every release APK with the same permanent key used by the installed #499 apps.
+    # Merely restoring ~/.android/debug.keystore is not enough: Flutter's generated
+    # release config may otherwise select a runner-generated debug identity.
+    if 'create("alshaikhaRelease")' not in gradle_text:
+        build_types = re.search(r"(?m)^(\\s*)buildTypes\\s*\\{", gradle_text)
+        if not build_types:
+            raise RuntimeError(f"Missing buildTypes block in {gradle_file}")
+        indent = build_types.group(1)
+        signing_block = (
+            indent + 'signingConfigs {\\n' +
+            indent + '    create("alshaikhaRelease") {\\n' +
+            indent + '        storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")\\n' +
+            indent + '        storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: error("Missing ANDROID_KEYSTORE_PASSWORD")\\n' +
+            indent + '        keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: error("Missing ANDROID_KEY_ALIAS")\\n' +
+            indent + '        keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: error("Missing ANDROID_KEY_PASSWORD")\\n' +
+            indent + '    }\\n' +
+            indent + '}\\n'
+        )
+        gradle_text = gradle_text[:build_types.start()] + signing_block + gradle_text[build_types.start():]
+    gradle_text, release_signing_count = re.subn(
+        r'signingConfig\\s*=\\s*signingConfigs\\.getByName\\("debug"\\)',
+        'signingConfig = signingConfigs.getByName("alshaikhaRelease")',
+        gradle_text,
+        count=1,
+    )
+    if release_signing_count != 1:
+        raise RuntimeError(f"Could not set permanent release signing config in {gradle_file}")
     gradle_file.write_text(gradle_text, encoding="utf-8")
 
     manifest = android / "app" / "src" / "main" / "AndroidManifest.xml"
