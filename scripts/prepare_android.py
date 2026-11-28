@@ -80,6 +80,8 @@ for app, (package, activity_file) in apps.items():
         '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
         '<uses-permission android:name="android.permission.VIBRATE" />',
     ]
+    if app == "client_app":
+        permission_lines.append('<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />')
     missing_permissions = [
         line for line in permission_lines
         if line.split('"')[1] not in text
