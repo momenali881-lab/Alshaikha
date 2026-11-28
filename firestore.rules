@@ -22,6 +22,11 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /app_update_releases/{releaseId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
     match /app_updates/{platform} {
       allow read: if signedIn();
       allow write: if isAdmin();
