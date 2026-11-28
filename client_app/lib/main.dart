@@ -15,6 +15,8 @@ import 'image_utils.dart';
 import 'account_page.dart';
 import 'member_voice_player.dart';
 import 'notification_service.dart';
+import 'app_update_screen.dart';
+import 'client_app_update_service.dart';
 import 'shared/one_signal_service.dart';
 import 'shared/one_signal_subscription_gate.dart';
 
@@ -235,7 +237,7 @@ class _ClientHomeState extends State<ClientHome>{
  int tab=0;bool busy=true;bool sendingMessage=false;double headerOpacity=1;DateTime? _lastBackPressedAt;final GlobalKey _homeNavGuideKey=GlobalKey();final GlobalKey _chatNavGuideKey=GlobalKey();final GlobalKey _sessionsNavGuideKey=GlobalKey();final GlobalKey _moreNavGuideKey=GlobalKey();final GlobalKey _searchGuideKey=GlobalKey();final GlobalKey _favoritesGuideKey=GlobalKey();final GlobalKey _notificationsGuideKey=GlobalKey();final GlobalKey _themeGuideKey=GlobalKey();final GlobalKey _chatHeaderGuideKey=GlobalKey();final GlobalKey _bookingsGuideKey=GlobalKey();final GlobalKey _accountGuideKey=GlobalKey();String search='';String memberSort='recommended';bool compactMembers=false;bool onlyWithPlace=false;String availabilityFilter='all';String priceFilter='all';String get conversationId => FirebaseAuth.instance.currentUser?.uid ?? 'signed-out';
  List<Map<String,dynamic>> members=[],sessions=[],banners=[],bookings=[],favorites=[],messages=[],notifications=[],announcements=[];String? selectedBookingId;StreamSubscription<Map<String,dynamic>>? notificationTapSub;final Set<String> _seenNotificationIds=<String>{};bool _notificationsInitialized=false;
  final searchCtrl=TextEditingController();final messageCtrl=TextEditingController();final FocusNode chatFocusNode=FocusNode();final ScrollController clientChatScrollController=ScrollController();Timer? poll;Timer? bannerAuto;Timer? topNotificationTimer;final PageController bannerPager=PageController(viewportFraction:.985);int bannerIndex=0;
- @override void initState(){super.initState();WidgetsBinding.instance.addPostFrameCallback((_)=>_showFirstUseGuide());notificationTapSub=NotificationService.taps.listen((data)=>handleNotificationTap(data));WidgetsBinding.instance.addPostFrameCallback((_){final initial=NotificationService.takeInitialTap();if(initial!=null)handleNotificationTap(initial);});_trackActivity('app_open');load();poll=Timer.periodic(const Duration(seconds:5),(_){if(!(tab==1&&chatFocusNode.hasFocus))load(silent:true);});bannerAuto=Timer.periodic(const Duration(seconds:10),(_){if(!mounted||banners.length<2||!bannerPager.hasClients)return;final next=(bannerIndex+1)%banners.length;bannerPager.animateToPage(next,duration:const Duration(milliseconds:550),curve:Curves.easeInOutCubic);});}
+ @override void initState(){super.initState();WidgetsBinding.instance.addPostFrameCallback((_)=>_showFirstUseGuide());WidgetsBinding.instance.addPostFrameCallback((_)=>_checkRequiredUpdate());notificationTapSub=NotificationService.taps.listen((data)=>handleNotificationTap(data));WidgetsBinding.instance.addPostFrameCallback((_){final initial=NotificationService.takeInitialTap();if(initial!=null)handleNotificationTap(initial);});_trackActivity('app_open');load();poll=Timer.periodic(const Duration(seconds:5),(_){if(!(tab==1&&chatFocusNode.hasFocus))load(silent:true);});bannerAuto=Timer.periodic(const Duration(seconds:10),(_){if(!mounted||banners.length<2||!bannerPager.hasClients)return;final next=(bannerIndex+1)%banners.length;bannerPager.animateToPage(next,duration:const Duration(milliseconds:550),curve:Curves.easeInOutCubic);});}
  @override void dispose(){poll?.cancel();bannerAuto?.cancel();topNotificationTimer?.cancel();notificationTapSub?.cancel();bannerPager.dispose();searchCtrl.dispose();messageCtrl.dispose();chatFocusNode.dispose();clientChatScrollController.dispose();super.dispose();}
  Rect? _guideTargetRect(GlobalKey key){
   final targetContext=key.currentContext;
@@ -382,6 +384,18 @@ Future<void> openNotifications()async{
     )).toList()))
   ])))));
 }
+
+ Future<void> _checkRequiredUpdate() async {
+  try {
+   final available = await ClientAppUpdateService.check();
+   if (!mounted || available == null || !available.forceUpdate) return;
+   await Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => const AppUpdateScreen(blocking: true),
+   ));
+  } catch (_) {
+   // Update checks must never prevent normal startup when the network is unavailable.
+  }
+ }
 
  Future<void> load({bool silent=false})async{
   if(!silent&&mounted)setState(()=>busy=true);
@@ -817,6 +831,7 @@ Widget homePage(){
       InkWell(key:_moreNavGuideKey,borderRadius:BorderRadius.circular(17),onTap:()=>showModalBottomSheet(context:context,backgroundColor:Colors.transparent,builder:(sheetContext)=>GlassPanel(radius:24,margin:const EdgeInsets.all(12),padding:const EdgeInsets.all(12),child:Column(mainAxisSize:MainAxisSize.min,children:[
        ListTile(leading:const Icon(Icons.event_note_rounded),title:const Text('حجوزاتي'),onTap:(){Navigator.pop(sheetContext);setState(() {tab=2;headerOpacity=1;});}),
        ListTile(leading:const Icon(Icons.person_rounded),title:const Text('حسابي'),onTap:(){Navigator.pop(sheetContext);setState(() {tab=4;headerOpacity=1;});}),
+       ListTile(leading:const Icon(Icons.system_update_alt_rounded),title:const Text('التحقق من التحديثات'),onTap:(){Navigator.pop(sheetContext);Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const AppUpdateScreen()));}),
       ]))),child:Padding(padding:const EdgeInsets.symmetric(horizontal:14,vertical:7),child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.more_horiz_rounded,color:tab==2||tab==4?gold:(dark?Colors.white70:const Color(0xFF806F59)),size:23),Text('المزيد',style:TextStyle(fontSize:10,fontWeight:FontWeight.w800,color:tab==2||tab==4?gold:(dark?Colors.white70:const Color(0xFF806F59))))]))),
      ]))),
     ])),
