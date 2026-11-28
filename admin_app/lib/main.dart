@@ -729,7 +729,8 @@ class _AdminHomeState extends State<AdminHome> {
     if(key=='bookings')loadChatMembers();refresh();
   }
   Widget adminBottomBar(){
-    final showAdd=section!='analytics'&&section!='messages';
+    final addLabel={'members':'إضافة عضو','sessions':'إضافة جلسة','banners':'إضافة بانر','bookings':'إضافة حجز','announcements':'إضافة إعلان'}[section]??'';
+    final showAdd=addLabel.isNotEmpty;
     return SafeArea(top:false,child:Padding(
       padding:const EdgeInsets.fromLTRB(10,5,10,8),
       child:GlassPanel(
@@ -779,9 +780,9 @@ class _AdminHomeState extends State<AdminHome> {
                     padding:const EdgeInsets.symmetric(horizontal:3),
                     shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13)),
                   ),
-                  onPressed:(){if(section!='members')setState(()=>section='members');edit();},
-                  icon:const Icon(Icons.person_add_alt_1_rounded,size:16),
-                  label:const Text('إضافة عضو',style:TextStyle(fontSize:9,fontWeight:FontWeight.w900)),
+                  onPressed:edit,
+                  icon:Icon(section=='members'?Icons.person_add_alt_1_rounded:section=='bookings'?Icons.event_available_rounded:section=='banners'?Icons.campaign_rounded:section=='sessions'?Icons.add_photo_alternate_rounded:Icons.notifications_active_rounded,size:16),
+                  label:Text(addLabel,style:const TextStyle(fontSize:9,fontWeight:FontWeight.w900)),
                 ),
               ),
             ],
