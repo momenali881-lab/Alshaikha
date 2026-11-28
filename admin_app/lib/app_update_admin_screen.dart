@@ -108,7 +108,9 @@ class _AdminAppUpdateScreenState extends State<AdminAppUpdateScreen> {
       await task;
       final url = await reference.getDownloadURL();
       final uploadedSize = await file.length();
-      await FirebaseFirestore.instance.collection('app_updates').doc('client').set({
+      final firestore = FirebaseFirestore.instance;
+      final batch = firestore.batch();
+      final releaseData = {
         'platform': 'android',
         'versionName': name,
         'versionCode': code,
@@ -119,7 +121,13 @@ class _AdminAppUpdateScreenState extends State<AdminAppUpdateScreen> {
         'releaseNotes': releaseNotes.text.trim(),
         'uploadedBy': user.uid,
         'createdAt': FieldValue.serverTimestamp(),
+      };
+      batch.set(firestore.collection('app_updates').doc('client'), releaseData);
+      batch.set(firestore.collection('app_update_releases').doc('client_$code'), {
+        ...releaseData,
+        'downloadUrl': null,
       });
+      await batch.commit();;
       if (!mounted) return;
       setState(() {
         published = {
