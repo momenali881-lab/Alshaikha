@@ -60,12 +60,12 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !widget.blocking,
+    canPop: !widget.blocking && update?.forceUpdate != true,
     child: Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          automaticallyImplyLeading: !widget.blocking,
+          automaticallyImplyLeading: !widget.blocking && update?.forceUpdate != true,
           title: const Text('تحديث التطبيق'),
         ),
         body: ListView(
@@ -82,11 +82,13 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
             const SizedBox(height: 24),
             if (checking) const Center(child: CircularProgressIndicator())
             else if (update == null) ...[
-              const Icon(Icons.check_circle_outline_rounded, size: 38, color: Colors.green),
-              const SizedBox(height: 8),
-              const Text('تطبيقك محدّث إلى آخر إصدار متاح.', textAlign: TextAlign.center,
-                style: TextStyle(fontWeight: FontWeight.w700)),
-              if (error != null) Text(error!, style: const TextStyle(color: Colors.red), textAlign: TextAlign.center),
+              if (error == null) ...[
+                const Icon(Icons.check_circle_outline_rounded, size: 38, color: Colors.green),
+                const SizedBox(height: 8),
+                const Text('تطبيقك محدّث إلى آخر إصدار متاح.', textAlign: TextAlign.center,
+                  style: TextStyle(fontWeight: FontWeight.w700)),
+              ] else
+                Text(error!, style: const TextStyle(color: Colors.red), textAlign: TextAlign.center),
               const SizedBox(height: 16),
               OutlinedButton.icon(onPressed: _check, icon: const Icon(Icons.refresh), label: const Text('التحقق مرة أخرى')),
             ] else ...[
