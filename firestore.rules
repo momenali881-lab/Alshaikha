@@ -22,6 +22,11 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /app_updates/{platform} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
     match /profiles/{uid} {
       allow create: if isSelf(uid) && request.resource.data.role == 'customer';
       allow read: if isSelf(uid) || isAdmin();
