@@ -7,7 +7,6 @@ import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import android.content.pm.PackageInfo
 
 class MainActivity : FlutterActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -50,6 +49,7 @@ class MainActivity : FlutterActivity() {
               if (info == null) {
                 result.error("INVALID_APK", "Unable to read APK package information", null)
               } else {
+                @Suppress("DEPRECATION")
                 val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                   info.longVersionCode
                 } else {
