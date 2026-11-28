@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class AdminAppUpdateScreen extends StatefulWidget {
   const AdminAppUpdateScreen({super.key});
@@ -57,7 +58,21 @@ class _AdminAppUpdateScreenState extends State<AdminAppUpdateScreen> {
       _message('حجم ملف APK يجب ألا يتجاوز 200 ميغابايت.');
       return;
     }
-    setState(() => apk = selected);
+    try {
+      final info = await const MethodChannel('al_sheikha/apk_info')
+          .invokeMapMethod<String, dynamic>('getApkInfo', {'path': selected.path});
+      if (info == null || info['packageName'] != 'com.example.al_sheikha_client') {
+        _message('ملف APK المحدد ليس نسخة تطبيق العميل.');
+        return;
+      }
+      setState(() {
+        apk = selected;
+        versionName.text = (info['versionName'] ?? '').toString();
+        versionCode.text = (info['versionCode'] ?? '').toString();
+      });
+    } catch (e) {
+      _message('تعذر قراءة معلومات الإصدار من APK: $e');
+    }
   }
 
   void _message(String value) {
@@ -92,13 +107,14 @@ class _AdminAppUpdateScreenState extends State<AdminAppUpdateScreen> {
       });
       await task;
       final url = await reference.getDownloadURL();
+      final uploadedSize = await file.length();
       await FirebaseFirestore.instance.collection('app_updates').doc('client').set({
         'platform': 'android',
         'versionName': name,
         'versionCode': code,
         'downloadUrl': url,
         'storagePath': storagePath,
-        'fileSize': await file.length(),
+        'fileSize': uploadedSize,
         'forceUpdate': forceUpdate,
         'releaseNotes': releaseNotes.text.trim(),
         'uploadedBy': user.uid,
@@ -108,7 +124,7 @@ class _AdminAppUpdateScreenState extends State<AdminAppUpdateScreen> {
       setState(() {
         published = {
           'versionName': name, 'versionCode': code, 'forceUpdate': forceUpdate,
-          'releaseNotes': releaseNotes.text.trim(), 'fileSize': await file.length(),
+          'releaseNotes': releaseNotes.text.trim(), 'fileSize': uploadedSize,
         };
         apk = null;
       });
