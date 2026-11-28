@@ -17,19 +17,19 @@ for android_dir in packages:
     for gradle_file in gradle_files:
         source = gradle_file.read_text(encoding="utf-8")
         changed, count = re.subn(
-            r"(?m)^(\s*compileSdkVersion\s+)(?:flutter\.compileSdkVersion|\d+)(\s*(?://.*)?)$",
+            r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)(?:flutter\.compileSdkVersion|\d+)(\s*(?://.*)?)$",
             r"\g<1>36\g<2>",
             source,
         )
         if count == 0:
             changed, count = re.subn(
-                r"(?m)^(\s*compileSdk\s*=\s*)(?:flutter\.compileSdkVersion|\d+)(\s*(?://.*)?)$",
+            r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)(?:flutter\.compileSdkVersion|\d+)(\s*(?://.*)?)$",
                 r"\g<1>36\g<2>",
                 source,
             )
         if count == 0:
             raise SystemExit(f"Could not find compileSdk declaration in {gradle_file}")
-        if not re.search(r"(?m)^\s*(?:compileSdkVersion\s+36|compileSdk\s*=\s*36)\s*$", changed):
+        if not re.search(r"(?m)^\s*compileSdk(?:Version)?\s*(?:=\s*)?36\s*$", changed):
             raise SystemExit(f"compileSdk 36 verification failed in {gradle_file}")
         gradle_file.write_text(changed, encoding="utf-8")
         updated.append(str(gradle_file))
