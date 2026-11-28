@@ -13,7 +13,7 @@ service firebase.storage {
         && request.resource.contentType == 'application/vnd.android.package-archive';
       allow delete: if isAdmin();
     }
-        match /member_audio/{memberId}/{fileName} {
+    match /member_audio/{memberId}/{fileName} {
       allow read: if signedIn();
       allow create, update: if isAdmin()
         && request.resource.size <= 10 * 1024 * 1024
