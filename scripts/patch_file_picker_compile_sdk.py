@@ -10,23 +10,16 @@ if not packages:
     raise SystemExit(f"Could not find file_picker Android module under {pub_cache}")
 
 updated = []
+pattern = re.compile(
+    r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)(?:flutter\.compileSdkVersion|\d+)(\s*(?://.*)?)$"
+)
 for android_dir in packages:
     gradle_files = [p for p in (android_dir / "build.gradle", android_dir / "build.gradle.kts") if p.is_file()]
     if not gradle_files:
         raise SystemExit(f"Missing Gradle build file in {android_dir}")
     for gradle_file in gradle_files:
         source = gradle_file.read_text(encoding="utf-8")
-        changed, count = re.subn(
-            r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)(?:flutter\.compileSdkVersion|\d+)(\s*(?://.*)?)$",
-            r"\g<1>36\g<2>",
-            source,
-        )
-        if count == 0:
-            changed, count = re.subn(
-            r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)(?:flutter\.compileSdkVersion|\d+)(\s*(?://.*)?)$",
-                r"\g<1>36\g<2>",
-                source,
-            )
+        changed, count = pattern.subn(r"\g<1>36\g<2>", source)
         if count == 0:
             raise SystemExit(f"Could not find compileSdk declaration in {gradle_file}")
         if not re.search(r"(?m)^\s*compileSdk(?:Version)?\s*(?:=\s*)?36\s*$", changed):
