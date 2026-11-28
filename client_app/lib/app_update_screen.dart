@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'client_app_update_service.dart';
 
@@ -17,12 +18,51 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
   String? error;
   ClientAppUpdate? update;
   String currentVersion = '';
+  late Future<List<Map<String, dynamic>>> historyFuture;
 
   @override
   void initState() {
     super.initState();
+    historyFuture = _loadHistory();
     _check();
   }
+
+  Future<List<Map<String, dynamic>>> _loadHistory() async {
+    final snapshot = await FirebaseFirestore.instance
+        .collection('app_update_releases')
+        .orderBy('createdAt', descending: true)
+        .limit(10)
+        .get();
+    return snapshot.docs.map((doc) => doc.data()).toList();
+  }
+
+  Widget _historySection() => ExpansionTile(
+    leading: const Icon(Icons.history_rounded),
+    title: const Text('سجل التغييرات'),
+    children: [
+      FutureBuilder<List<Map<String, dynamic>>>(
+        future: historyFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Padding(padding: EdgeInsets.all(14), child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return const ListTile(title: Text('تعذر تحميل سجل التغييرات حالياً'));
+          }
+          final releases = snapshot.data ?? [];
+          if (releases.isEmpty) return const ListTile(title: Text('لا توجد إصدارات منشورة بعد'));
+          return Column(children: releases.map((release) => ListTile(
+            dense: true,
+            title: Text('${release['versionName'] ?? 'إصدار'} • بناء ${release['versionCode'] ?? '-'}'),
+            subtitle: Text((release['releaseNotes'] ?? 'لا توجد ملاحظات').toString()),
+            trailing: release['forceUpdate'] == true
+                ? const Icon(Icons.priority_high_rounded, color: Colors.red)
+                : null,
+          )).toList());
+        },
+      ),
+    ],
+  );
 
   Future<void> _check() async {
     setState(() { checking = true; error = null; });
@@ -123,6 +163,8 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
               if (!update!.forceUpdate && !widget.blocking)
                 TextButton(onPressed: _check, child: const Text('التحقق مجدداً')),
             ],
+            const SizedBox(height: 18),
+            _historySection(),
           ],
         ),
       ),
