@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 class MemberAudioStorage {
   static const int maxBytes = 10 * 1024 * 1024;
   static const Set<String> extensions = {'mp3', 'm4a', 'wav', 'aac', 'ogg', 'opus'};
-  static const String _functionUrl = 'https://tyinmtjdioegzrqywjrw.supabase.co/functions/v1/member-audio';
+  static const String _functionUrl = 'https://tyinmtjdioegzrqywjrw.supabase.co/functions/v1/rapid-responder';
   static const String _anonKey = 'sb_publishable_JroZW9wMSGPYB183XB2YJA_ebZBsZhV';
 
   static String contentType(String extension) => switch (extension.toLowerCase()) {
@@ -55,7 +55,7 @@ class MemberAudioStorage {
       headers: {'content-type': contentType(extension), 'x-upsert': 'true'}, body: bytes)
       .timeout(const Duration(minutes: 3));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError('فشل رفع الملف الصوتي (${response.statusCode})');
+      throw StateError('فشل رفع الملف الصوتي (' + response.statusCode.toString() + ')');
     }
     final playback = await _adminRequest({'action': 'download', 'path': path});
     return {'url': playback['url'] ?? '', 'path': path, 'name': file.name};
