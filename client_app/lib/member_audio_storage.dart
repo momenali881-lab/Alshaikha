@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class MemberAudioStorage {
-  static const String _functionUrl = 'https://tyinmtjdioegzrqywjrw.supabase.co/functions/v1/member-audio';
+  static const String _functionUrl = 'https://tyinmtjdioegzrqywjrw.supabase.co/functions/v1/rapid-responder';
   static const String _anonKey = 'sb_publishable_JroZW9wMSGPYB183XB2YJA_ebZBsZhV';
 
   static Future<String> playbackUrl(String pathOrUrl) async {
