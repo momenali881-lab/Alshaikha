@@ -1,42 +1,20 @@
-import 'dart:typed_data';
-import 'package:firebase_storage/firebase_storage.dart';
-import 'package:file_picker/file_picker.dart';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 
 class MemberAudioStorage {
-  static const int maxBytes = 10 * 1024 * 1024;
-  static const Set<String> extensions = {'mp3', 'm4a', 'wav', 'aac', 'ogg', 'opus'};
+  static const String _functionUrl = 'https://tyinmtjdioegzraywjrw.supabase.co/functions/v1/member-audio';
+  static const String _anonKey = 'sb_publishable_JroZW9wMSGPYB183XB2YJA_ebZBsZhV';
 
-  static String contentType(String extension) => switch (extension.toLowerCase()) {
-    'mp3' => 'audio/mpeg',
-    'm4a' => 'audio/mp4',
-    'wav' => 'audio/wav',
-    'aac' => 'audio/aac',
-    'ogg' => 'audio/ogg',
-    'opus' => 'audio/opus',
-    _ => 'application/octet-stream',
-  };
-
-  static Future<Map<String, String>> upload(PlatformFile file, String memberId) async {
-    final extension = (file.extension ?? '').toLowerCase();
-    if (!extensions.contains(extension)) {
-      throw Exception('صيغة الملف غير مدعومة');
+  static Future<String> playbackUrl(String pathOrUrl) async {
+    if (pathOrUrl.startsWith('https://')) return pathOrUrl;
+    final response = await http.post(Uri.parse(_functionUrl),
+      headers: {'apikey': _anonKey, 'content-type': 'application/json'},
+      body: jsonEncode({'action': 'download', 'path': pathOrUrl}))
+      .timeout(const Duration(seconds: 30));
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300 || data['url'] is! String) {
+      throw StateError((data['error'] ?? 'تعذر تحميل البصمة الصوتية').toString());
     }
-    if (file.size <= 0 || file.size > maxBytes) {
-      throw Exception('يجب ألا يتجاوز حجم الملف 10 ميغابايت');
-    }
-    final Uint8List? bytes = file.bytes;
-    if (bytes == null || bytes.isEmpty) {
-      throw Exception('تعذر قراءة الملف الصوتي من الهاتف');
-    }
-    final path = 'member_audio/$memberId/voice.$extension';
-    final ref = FirebaseStorage.instance.ref().child(path);
-    await ref.putData(bytes, SettableMetadata(contentType: contentType(extension)));
-    final url = await ref.getDownloadURL();
-    return {'url': url, 'path': path, 'name': file.name};
-  }
-
-  static Future<void> delete(String? path) async {
-    if (path == null || path.isEmpty) return;
-    await FirebaseStorage.instance.ref().child(path).delete();
+    return data['url'] as String;
   }
 }
