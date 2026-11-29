@@ -4,7 +4,7 @@ This branch prepares a private Supabase Storage integration for member audio. It
 
 ## Supabase project configuration
 
-- Project URL: `https://tyinmtjdioegzraywjrw.supabase.co`
+- Project URL: `https://tyinmtjdioegzrqywjrw.supabase.co`
 - Private bucket: `member-audio`
 - Edge Function: `member-audio`
 - Configure these Edge Function secrets in the Supabase Dashboard:
