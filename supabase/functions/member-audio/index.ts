@@ -43,6 +43,16 @@ async function authenticateAdmin(req: Request) {
   if (doc.fields?.role?.stringValue !== "admin") throw new Error("admin_required");
 }
 
+function absoluteStorageUrl(raw: string) {
+  if (/^https?:\\/\\//i.test(raw)) return raw;
+  const normalized = raw.startsWith("/storage/v1/")
+    ? raw
+    : raw.startsWith("/")
+      ? `/storage/v1${raw}`
+      : `/storage/v1/${raw}`;
+  return new URL(normalized, SUPABASE_URL).toString();
+}
+
 function storageHeaders() {
   return { apikey: SERVICE_ROLE_KEY, authorization: `Bearer ${SERVICE_ROLE_KEY}` };
 }
@@ -58,7 +68,7 @@ async function signedDownload(path: string) {
   if (!response.ok) return json({ error: "storage_download_failed" }, response.status);
   const raw = data.signedURL ?? data.signedUrl ?? data.url;
   if (typeof raw !== "string") return json({ error: "signed_download_url_missing" }, 502);
-  return json({ url: new URL(raw, `${SUPABASE_URL}/storage/v1/`).toString(), expiresIn: 3600 });
+  return json({ url: absoluteStorageUrl(raw), expiresIn: 3600 });
 }
 
 Deno.serve(async (req) => {
@@ -87,7 +97,7 @@ Deno.serve(async (req) => {
       if (!response.ok) return json({ error: "storage_upload_sign_failed" }, response.status);
       const raw = data.signedURL ?? data.signedUrl ?? data.url;
       if (typeof raw !== "string") return json({ error: "signed_upload_url_missing" }, 502);
-      return json({ url: new URL(raw, SUPABASE_URL).toString(), token: data.token ?? null, path });
+      return json({ url: absoluteStorageUrl(raw), token: data.token ?? null, path });
     }
 
     const response = await fetch(`${SUPABASE_URL}/storage/v1/object/member-audio/${encoded}`, {
