@@ -44,7 +44,7 @@ async function authenticateAdmin(req: Request) {
 }
 
 function absoluteStorageUrl(raw: string) {
-  if (/^https?:\\/\\//i.test(raw)) return raw;
+  if (raw.startsWith("https://") || raw.startsWith("http://")) return raw;
   const normalized = raw.startsWith("/storage/v1/")
     ? raw
     : raw.startsWith("/")
