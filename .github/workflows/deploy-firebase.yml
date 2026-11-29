@@ -1,4 +1,4 @@
-name: Deploy Firestore Rules (Firebase Spark)
+name: Deploy Firebase Security Rules (Firestore and Storage)
 
 on:
   workflow_dispatch:
@@ -31,5 +31,5 @@ jobs:
       - name: Install Firebase CLI
         run: npm install --global firebase-tools
 
-      - name: Deploy Firestore security rules only
-        run: firebase deploy --only firestore:rules --project alshaikha --non-interactive
+      - name: Deploy Firestore and Storage security rules
+        run: firebase deploy --only firestore:rules,storage --project alshaikha --non-interactive

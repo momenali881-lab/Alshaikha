@@ -6,6 +6,13 @@ service firebase.storage {
       return signedIn()
         && firestore.get(/databases/(default)/documents/profiles/$(request.auth.uid)).data.role == 'admin';
     }
+    match /app_updates/{allPaths=**} {
+      allow read: if signedIn();
+      allow create, update: if isAdmin()
+        && request.resource.size <= 200 * 1024 * 1024
+        && request.resource.contentType == 'application/vnd.android.package-archive';
+      allow delete: if isAdmin();
+    }
     match /member_audio/{memberId}/{fileName} {
       allow read: if signedIn();
       allow create, update: if isAdmin()

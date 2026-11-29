@@ -16,6 +16,7 @@ import 'image_utils.dart';
 import 'get_pronto_uploader.dart';
 import 'member_audio_storage.dart';
 import 'member_voice_player.dart';
+import 'app_update_admin_screen.dart';
 import 'iraq_locations.dart';
 import 'analytics_screen.dart';
 import 'notification_service.dart';
@@ -742,6 +743,19 @@ class _AdminHomeState extends State<AdminHome> {
             spacing:4,
             runSpacing:4,
             children:[
+              SizedBox(
+                width:itemWidth,
+                height:43,
+                child:InkWell(
+                  borderRadius:BorderRadius.circular(13),
+                  onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>const AdminAppUpdateScreen())),
+                  child:Column(mainAxisAlignment:MainAxisAlignment.center,mainAxisSize:MainAxisSize.min,children:[
+                    Icon(Icons.system_update_alt_rounded,size:18,color:section=='updates'?const Color(0xFF302719):gold),
+                    const SizedBox(height:2),
+                    Text('تحديث التطبيق',style:TextStyle(fontSize:9,fontWeight:FontWeight.w800,color:gold),maxLines:1,overflow:TextOverflow.ellipsis),
+                  ]),
+                ),
+              ),
               ...sections.entries.map((e){
                 final active=section==e.key;
                 return SizedBox(
