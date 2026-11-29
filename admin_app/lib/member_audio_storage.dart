@@ -25,9 +25,17 @@ class MemberAudioStorage {
     final response = await http.post(Uri.parse(_functionUrl),
       headers: {'apikey': _anonKey, 'authorization': 'Bearer $token', 'content-type': 'application/json'},
       body: jsonEncode(body)).timeout(const Duration(seconds: 30));
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    Map<String, dynamic> data;
+    try {
+      final decoded = jsonDecode(response.body);
+      data = decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+    } catch (_) {
+      data = <String, dynamic>{};
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError((data['error'] ?? 'تعذر تنفيذ العملية').toString());
+      final detail = data['error'] ?? data['message'] ?? data['msg'];
+      final suffix = detail == null ? response.body.trim() : detail.toString();
+      throw StateError('تعذر تنفيذ العملية (' + response.statusCode.toString() + ')' + (suffix.isEmpty ? '' : ': ' + suffix));
     }
     return data.map((key, value) => MapEntry(key, value?.toString() ?? ''));
   }
