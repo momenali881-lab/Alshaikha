@@ -1,0 +1,2 @@
+[functions.member-audio]
+verify_jwt = false
