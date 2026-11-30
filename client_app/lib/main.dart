@@ -49,6 +49,8 @@ Future<void> setClientThemeMode(ThemeMode mode) async {
   await prefs.setString('client_theme_mode', mode == ThemeMode.dark ? 'dark' : mode == ThemeMode.light ? 'light' : 'system');
 }
 
+String formatPrice(dynamic value){final digits=(value??0).toString().replaceAll(RegExp(r'[^0-9]'), '');if(digits.isEmpty)return '0';final out=StringBuffer();for(var i=0;i<digits.length;i++){if(i>0&&(digits.length-i)%3==0)out.write(',');out.write(digits[i]);}return out.toString();}
+
 const rose=Color(0xFFC49A55), plum=Color(0xFF59452F), cream=Color(0xFFF7F2E9), teal=Color(0xFF9C835D), gold=Color(0xFFD8B878);
 class SheikhaClientApp extends StatelessWidget {
  const SheikhaClientApp({super.key});
@@ -484,7 +486,7 @@ Future<void> openNotifications()async{
     child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
      if(msg['pending']==true)const Align(alignment:Alignment.centerLeft,child:SizedBox(width:10,height:10,child:CircularProgressIndicator(strokeWidth:1.5))),
      if(member!=null)InkWell(onTap:()=>openMember(member),child:GlassPanel(radius:15,padding:const EdgeInsets.all(8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Row(children:[ClipRRect(borderRadius:BorderRadius.circular(11),child:photo(member,size:62)),const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??'عضو الكادر'}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15)),const SizedBox(height:4),Text('${member['hourlyPrice']??0} د.ع / ساعة',style:TextStyle(color:accent,fontWeight:FontWeight.w800)),const SizedBox(height:3),_memberInfoPill(member['available']==false?'غير متاح':'متاح للحجز',member['available']==false?Colors.grey:teal)])),Icon(Icons.open_in_new_rounded,color:accent)]),
+      Row(children:[ClipRRect(borderRadius:BorderRadius.circular(11),child:photo(member,size:62)),const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??'عضو الكادر'}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15)),const SizedBox(height:4),Text('${formatPrice(member['hourlyPrice'])} د.ع / ساعة',style:TextStyle(color:accent,fontWeight:FontWeight.w800)),const SizedBox(height:3),_memberInfoPill(member['available']==false?'غير متاح':'متاح للحجز',member['available']==false?Colors.grey:teal)])),Icon(Icons.open_in_new_rounded,color:accent)]),
       const SizedBox(height:7),Row(children:[Expanded(child:Text(member['hasPlace']==true?'يوجد مكان':'بدون مكان',style:TextStyle(fontSize:11,color:Theme.of(context).hintColor))),TextButton.icon(onPressed:()=>openMember(member),icon:const Icon(Icons.person_search_rounded,size:16),label:const Text('عرض الملف'))])
      ]))),
      if(msg['type']=='bookingCard')bookingMessageCard(msg),
@@ -534,7 +536,7 @@ Future<void> openNotifications()async{
   const SizedBox(height:12),
   imageGallery(m,height:220),
   const SizedBox(height:12),Text('${m['name']??''}',style:const TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
-  Text('العمر: ${m['age']??'-'}  •  الساعة: ${m['hourlyPrice']??0} د.ع'),
+  Text('العمر: ${m['age']??'-'}  •  الساعة: ${formatPrice(m['hourlyPrice'])} د.ع'),
   if((m['description']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text('${m['description']}')),
   const SizedBox(height:14),Row(children:[Expanded(child:OutlinedButton.icon(onPressed:(){Navigator.pop(c);openMember(m);},icon:const Icon(Icons.person),label:const Text('الملف الكامل'))),const SizedBox(width:8),Expanded(child:FilledButton.icon(onPressed:(){Navigator.pop(c);book(m);},icon:const Icon(Icons.calendar_month),label:const Text('احجز الآن')))])
  ])))));}
@@ -565,9 +567,9 @@ Future<void> openNotifications()async{
    const SizedBox(height:14),
    GlassPanel(padding:const EdgeInsets.all(14),radius:22,child:Column(children:[
     Row(children:[
-     Expanded(child:_memberInfoTile(Icons.payments_outlined,'سعر الساعة','${m['hourlyPrice']??0} د.ع')),
+     Expanded(child:_memberInfoTile(Icons.payments_outlined,'سعر الساعة','${formatPrice(m['hourlyPrice'])} د.ع')),
      const SizedBox(width:8),
-     Expanded(child:_memberInfoTile(Icons.nights_stay_outlined,'سعر الليلة','${m['nightlyPrice']??0} د.ع')),
+     Expanded(child:_memberInfoTile(Icons.nights_stay_outlined,'سعر الليلة','${formatPrice(m['nightlyPrice'])} د.ع')),
     ]),
     const Divider(height:22),
     Row(children:[
@@ -602,7 +604,7 @@ Widget _memberInfoTile(IconData icon,String label,String value)=>Row(children:[
 ]);
 Widget _memberInfoPill(String label,Color color)=>Container(padding:const EdgeInsets.symmetric(horizontal:9,vertical:5),decoration:BoxDecoration(color:color.withOpacity(.13),borderRadius:BorderRadius.circular(10),border:Border.all(color:color.withOpacity(.24))),child:Text(label,style:TextStyle(fontSize:10,fontWeight:FontWeight.w800,color:color)));
  Widget memberCard(Map<String,dynamic> m)=>GlassPanel(radius:23,child:InkWell(borderRadius:BorderRadius.circular(23),onTap:()=>openMember(m),onLongPress:()=>previewMember(m),child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[
-  ClipRRect(borderRadius:BorderRadius.circular(16),child:photo(m,size:104)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${m['name']??''}',style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),const SizedBox(height:4),Text('العمر: ${m['age']??'-'} • ${m['hourlyPrice']??0} د.ع/ساعة',maxLines:1,overflow:TextOverflow.ellipsis),const SizedBox(height:5),Wrap(spacing:6,runSpacing:4,children:[_memberInfoPill(m['available']==false?'محجوز':'متاح',m['available']==false?Colors.grey:teal),if(('${m['province']??''} ${m['area']??m['district']??''}').trim().isNotEmpty)Text('${m['province']??''}${(m['area']??m['district']??'').toString().isNotEmpty?'، ':''}${m['area']??m['district']??''}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:Theme.of(context).hintColor))])])),
+  ClipRRect(borderRadius:BorderRadius.circular(16),child:photo(m,size:104)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${m['name']??''}',style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),const SizedBox(height:4),Text('العمر: ${m['age']??'-'} • ${formatPrice(m['hourlyPrice'])} د.ع/ساعة',maxLines:1,overflow:TextOverflow.ellipsis),const SizedBox(height:5),Wrap(spacing:6,runSpacing:4,children:[_memberInfoPill(m['available']==false?'محجوز':'متاح',m['available']==false?Colors.grey:teal),if(('${m['province']??''} ${m['area']??m['district']??''}').trim().isNotEmpty)Text('${m['province']??''}${(m['area']??m['district']??'').toString().isNotEmpty?'، ':''}${m['area']??m['district']??''}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:Theme.of(context).hintColor))])])),
   IconButton(onPressed:()=>toggleFav(m),style:IconButton.styleFrom(backgroundColor:rose.withOpacity(.10)),icon:Icon(isFav(m)?Icons.favorite:Icons.favorite_border,color:isFav(m)?rose:plum)),
   const Icon(Icons.chevron_left)
   ]))));
@@ -611,7 +613,7 @@ Widget _memberInfoPill(String label,Color color)=>Container(padding:const EdgeIn
   Padding(padding:const EdgeInsets.fromLTRB(7,5,7,7),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
    Text('${m['name']??''}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15)),
    const SizedBox(height:2),
-   Text('${m['hourlyPrice']??0} د.ع/ساعة',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,color:plum,fontWeight:FontWeight.w800)),
+   Text('${formatPrice(m['hourlyPrice'])} د.ع/ساعة',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,color:plum,fontWeight:FontWeight.w800)),
    const SizedBox(height:3),
    if(('${m['province']??''} ${m['area']??m['district']??''}').trim().isNotEmpty)Row(children:[
     Icon(Icons.location_on_outlined,size:14,color:plum),
@@ -677,7 +679,7 @@ Widget _memberInfoPill(String label,Color color)=>Container(padding:const EdgeIn
   ])))));
  }
 Widget homePage(){
-  final visible=members.where((m){final price=double.tryParse('${m['hourlyPrice']??0}')??0;final matchesPrice=priceFilter=='all'||(priceFilter=='lt50'&&price<=50000)||(priceFilter=='gt50'&&price>50000)||(priceFilter=='lt100'&&price<=100000)||(priceFilter=='gt100'&&price>100000);return (availabilityFilter=='all'||(availabilityFilter=='available'&&m['available']!=false)||(availabilityFilter=='booked'&&m['available']==false))&&(!onlyWithPlace||m['hasPlace']==true)&&matchesPrice&&'${m['name']} ${m['description']}'.toLowerCase().contains(search.toLowerCase());}).toList();
+  final visible=members.where((m){final price=double.tryParse('${formatPrice(m['hourlyPrice'])}')??0;final matchesPrice=priceFilter=='all'||(priceFilter=='lt50'&&price<=50000)||(priceFilter=='gt50'&&price>50000)||(priceFilter=='lt100'&&price<=100000)||(priceFilter=='gt100'&&price>100000);return (availabilityFilter=='all'||(availabilityFilter=='available'&&m['available']!=false)||(availabilityFilter=='booked'&&m['available']==false))&&(!onlyWithPlace||m['hasPlace']==true)&&matchesPrice&&'${m['name']} ${m['description']}'.toLowerCase().contains(search.toLowerCase());}).toList();
   visible.sort((a,b){
    final ap=double.tryParse('${a['hourlyPrice']??0}')??0, bp=double.tryParse('${b['hourlyPrice']??0}')??0;
    if(memberSort=='low')return ap.compareTo(bp);
@@ -690,7 +692,7 @@ Widget homePage(){
     if(banners.isNotEmpty)...[SizedBox(height:210,child:PageView.builder(controller:bannerPager,itemCount:banners.length,onPageChanged:(i)=>setState(()=>bannerIndex=i),itemBuilder:(ctx,i)=>bannerCard(banners[i]))),if(banners.length>1)Padding(padding:const EdgeInsets.only(top:8,bottom:2),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:List.generate(banners.length,(i)=>AnimatedContainer(duration:const Duration(milliseconds:250),margin:const EdgeInsets.symmetric(horizontal:3),width:bannerIndex==i?18:6,height:6,decoration:BoxDecoration(color:bannerIndex==i?rose:plum.withOpacity(.25),borderRadius:BorderRadius.circular(8))))))],
    if(featuredMembers.isNotEmpty)...[
      const Padding(padding:EdgeInsets.only(top:14,bottom:8),child:Text('الكادر المميز',style:TextStyle(fontSize:19,fontWeight:FontWeight.w900))),
-     SizedBox(height:158,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:featuredMembers.length,separatorBuilder:(_,__)=>const SizedBox(width:10),itemBuilder:(ctx,i){final m=featuredMembers[i];return SizedBox(width:126,child:InkWell(onTap:()=>openMember(m),borderRadius:BorderRadius.circular(20),child:GlassPanel(radius:20,padding:const EdgeInsets.all(8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(14),child:photo(m,size:100))),const SizedBox(height:6),Text('${m['name']??'عضو الكادر'}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:12)),Text('${m['hourlyPrice']??0} د.ع/ساعة',style:TextStyle(fontSize:10,color:Theme.of(context).hintColor))]))));})),
+     SizedBox(height:158,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:featuredMembers.length,separatorBuilder:(_,__)=>const SizedBox(width:10),itemBuilder:(ctx,i){final m=featuredMembers[i];return SizedBox(width:126,child:InkWell(onTap:()=>openMember(m),borderRadius:BorderRadius.circular(20),child:GlassPanel(radius:20,padding:const EdgeInsets.all(8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(14),child:photo(m,size:100))),const SizedBox(height:6),Text('${m['name']??'عضو الكادر'}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:12)),Text('${formatPrice(m['hourlyPrice'])} د.ع/ساعة',style:TextStyle(fontSize:10,color:Theme.of(context).hintColor))]))));})),
     ],
    if(announcements.isNotEmpty)...[
     const Padding(padding:EdgeInsets.only(top:14,bottom:8),child:Text('الإعلانات والتنبيهات',style:TextStyle(fontSize:19,fontWeight:FontWeight.w900))),
@@ -726,7 +728,7 @@ Widget homePage(){
    ]))
    else if(compactMembers) ...visible.map((m)=>Card(child:ListTile(
     onTap:()=>openMember(m),leading:photo(m,size:54),title:Text('${m['name']??'عضو الكادر'}',style:const TextStyle(fontWeight:FontWeight.w800)),
-    subtitle:Text('${m['hourlyPrice']??0} د.ع/ساعة • ${m['hasPlace']==true?'يوجد مكان':'لا يوجد مكان'}'),
+    subtitle:Text('${formatPrice(m['hourlyPrice'])} د.ع/ساعة • ${m['hasPlace']==true?'يوجد مكان':'لا يوجد مكان'}'),
     trailing:IconButton(onPressed:()=>toggleFav(m),icon:Icon(isFav(m)?Icons.favorite:Icons.favorite_border,color:rose)),
    )))
    else GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),itemCount:visible.length,
