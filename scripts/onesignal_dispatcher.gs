@@ -288,6 +288,18 @@ function sendAlshaikhaOneSignal_(restKey, appId, ids, title, body, data, idempot
       android_channel_id: target === 'admin'
         ? ALSHAIKHA_ADMIN_NOTIFICATION_CHANNEL_ID
         : ALSHAIKHA_CLIENT_NOTIFICATION_CHANNEL_ID,
+      // Android groups are scoped by recipient conversation: all admin messages
+      // share one group in the client app; each customer gets a separate group
+      // in the admin app. Non-message notifications remain ungrouped.
+      ...(String(fields.type || '') === 'message' ? {
+        android_group: target === 'admin'
+          ? 'alshaikha_customer_' + String(fields.customerId || fields.conversationId || 'unknown')
+          : 'alshaikha_admin_messages',
+        android_group_message: {
+          ar: '$[notif_count] رسائل جديدة',
+          en: '$[notif_count] new messages'
+        }
+      } : {}),
       priority: 10,
       headings: { ar: title, en: title },
       contents: { ar: body, en: body },
