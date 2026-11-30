@@ -36,21 +36,14 @@ class NotificationService {
       final title = message.notification?.title ?? message.data['title']?.toString();
       final body = message.notification?.body ?? message.data['body']?.toString();
       if (title == null || title.isEmpty) return;
-      final data = Map<String, dynamic>.from(message.data);
-      final isMessage = data['type']?.toString() == 'message';
-      final target = data['target']?.toString() ?? '';
-      final conversationKey = target == 'admin'
-          ? 'alshaikha_customer_${data['customerId'] ?? data['conversationId'] ?? 'unknown'}'
-          : 'alshaikha_admin_messages';
       unawaited(_local.show(
         DateTime.now().millisecondsSinceEpoch.remainder(2147483647), title, body ?? '',
         NotificationDetails(android:AndroidNotificationDetails(
           channelId,'إشعارات الشيخة',
           channelDescription:'رسائل العملاء والحجوزات والتحديثات',
           importance:Importance.max,priority:Priority.high,playSound:true,
-          groupKey: isMessage ? conversationKey : null,
         )),
-        payload:jsonEncode(data),
+        payload:jsonEncode(message.data),
       ));
     });
     FirebaseMessaging.onMessageOpenedApp.listen((message)=>_emit(message.data));
