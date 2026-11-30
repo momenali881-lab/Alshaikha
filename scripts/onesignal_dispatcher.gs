@@ -236,7 +236,7 @@ function processAlshaikhaNotification_(token, projectId, document) {
     let delivered = false;
     chunks.forEach(function (ids, index) {
       if (sendAlshaikhaOneSignal_(
-        restKey, appId, ids, title, body, data,
+        restKey, appId, ids, title, body, data, fields,
         deterministicAlshaikhaUuid_(notificationId + ':' + index), target
       )) delivered = true;
     });
@@ -276,7 +276,7 @@ function buildAlshaikhaPushBody_(fields, target) {
   return body || 'لديك إشعار جديد';
 }
 
-function sendAlshaikhaOneSignal_(restKey, appId, ids, title, body, data, idempotencyKey, target) {
+function sendAlshaikhaOneSignal_(restKey, appId, ids, title, body, data, fields, idempotencyKey, target) {
   const response = UrlFetchApp.fetch(ALSHAIKHA_ONESIGNAL_ENDPOINT, {
     method: 'post',
     contentType: 'application/json',
