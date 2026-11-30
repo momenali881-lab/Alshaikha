@@ -104,6 +104,37 @@ class NotificationService {
       // A Firestore rule/network failure must not sign out or block the account.
     }
   }
+  static void showIncomingNotification(
+    Map<String, dynamic> data, String? title, String? body,
+  ) {
+    if (title == null || title.isEmpty) return;
+    final target = data['target']?.toString() ?? '';
+    final isMessage = data['type']?.toString() == 'message';
+    final groupKey = target == 'admin'
+        ? 'alshaikha_customer_${data['customerId'] ?? data['conversationId'] ?? 'unknown'}'
+        : 'alshaikha_admin_messages';
+    unawaited(_local.show(
+      DateTime.now().millisecondsSinceEpoch.remainder(2147483647),
+      title, body ?? '',
+      NotificationDetails(android: AndroidNotificationDetails(
+        channelId, 'إشعارات الشيخة',
+        channelDescription: 'رسائل العملاء والحجوزات والتحديثات',
+        importance: Importance.max, priority: Priority.high, playSound: true,
+        groupKey: isMessage ? groupKey : null,
+        actions: isMessage ? const <AndroidNotificationAction>[
+          AndroidNotificationAction(
+            'reply', 'رد',
+            inputs: <AndroidNotificationActionInput>[
+              AndroidNotificationActionInput(label: 'اكتب ردك'),
+            ],
+            cancelNotification: false,
+          ),
+        ] : null,
+      )),
+      payload: jsonEncode(data),
+    ));
+  }
+
   static Future<void> _replyToNotification(String? payload, String? reply) async {
     final text = (reply ?? '').trim();
     if (text.isEmpty || payload == null || payload.isEmpty) return;
