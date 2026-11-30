@@ -29,6 +29,7 @@ Future<void> main() async {
   try {
     OneSignalService.initialize('5ccd4e96-a64c-4565-9ae5-964548bed976');
     OneSignalService.addNotificationClickListener(NotificationService.handleExternalTap);
+    OneSignalService.addForegroundNotificationListener(NotificationService.showIncomingNotification);
   } catch (_) {
     // OneSignal is optional and must never block app startup.
   }
@@ -54,6 +55,8 @@ Future<void> setAdminThemeMode(ThemeMode mode) async {
 const rose = Color(0xFFC49A55);
 const plum = Color(0xFF59452F);
 const cream = Color(0xFFF7F2E9);
+String formatPrice(dynamic value){final digits=(value??0).toString().replaceAll(RegExp(r'[^0-9]'), '');if(digits.isEmpty)return '0';final out=StringBuffer();for(var i=0;i<digits.length;i++){if(i>0&&(digits.length-i)%3==0)out.write(',');out.write(digits[i]);}return out.toString();}
+
 const teal = Color(0xFF9C835D);
 const gold = Color(0xFFD8B878);
 const sections = <String,String>{'members':'الكادر','sessions':'أرشيف الجلسات','banners':'البانرات','bookings':'الحجوزات','messages':'الدردشة','announcements':'الإعلانات','analytics':'الإحصاءات'};
@@ -355,7 +358,7 @@ class _AdminHomeState extends State<AdminHome> {
   Future<void> refresh({bool silent=false}) async {
     if(section=='analytics'){if(mounted)setState(()=>busy=false);return;}
     if(!silent && mounted)setState(()=>busy=true);
-    try { final data=await SharedStore.list(section); if(mounted)setState(()=>rows=data); }
+    try { final data=await SharedStore.list(section); if(section=='members')data.sort((a,b){final ao=int.tryParse('${a['displayOrder']}'),bo=int.tryParse('${b['displayOrder']}');if(ao==null&&bo==null)return 0;if(ao==null)return 1;if(bo==null)return -1;return ao.compareTo(bo);}); if(mounted)setState(()=>rows=data); }
     catch(e){if(!silent&&mounted)note('تعذر تحميل البيانات: $e');}
     finally{if(mounted)setState(()=>busy=false);}
   }
@@ -493,6 +496,7 @@ class _AdminHomeState extends State<AdminHome> {
     )));
     if(result==true){
       final data=<String,dynamic>{'id':section=='members'?memberId:old?['id'],'customerId':selectedCustomerId};
+      if(section=='members'&&old==null){final existing=await SharedStore.list('members');final orders=existing.map((m)=>int.tryParse('${m['displayOrder']}')).whereType<int>().toList();data['displayOrder']=(orders.isEmpty?0:orders.reduce((a,b)=>a<b?a:b))-1;}
       for(final key in fields.keys){if(key=='available'||key=='hasPlace'||(section=='members'&&key=='address'))continue;if(section=='bookings'&&key=='memberId'){data[key]=selectedMemberId;continue;}if(section=='bookings'&&key=='date'){data[key]=bookingDate?.toIso8601String()??'';continue;}final v=ctrls[key]!.text.trim();data[key]=(key=='age'||key=='durationMinutes')?int.tryParse(v)??0:(key=='hourlyPrice'||key=='nightlyPrice')?v:v;}
       if(section=='bookings'){final chosen=bookingMembers.where((m)=>m['id']?.toString()==selectedMemberId).toList();data['memberName']=chosen.isEmpty?'':chosen.first['name'];final customer=customerProfiles.where((p)=>p['id']?.toString()==selectedCustomerId).toList();if(customer.isNotEmpty){data['customerId']=selectedCustomerId;if((data['customerName']??'').toString().trim().isEmpty)data['customerName']=customer.first['displayName']??customer.first['username']??'عميل';}}
       if(section=='sessions'){final chosen=sessionMembers.where((m)=>m['id']?.toString()==sessionMemberId).toList();data['memberId']=sessionMemberId==null||sessionMemberId!.isEmpty?null:sessionMemberId;data['memberName']=chosen.isEmpty?'':chosen.first['name'];data['date']=sessionDate?.toIso8601String()??'';}
@@ -580,7 +584,7 @@ class _AdminHomeState extends State<AdminHome> {
   }
   Widget recordCard(Map<String,dynamic> m){
     final title=m['name']??m['title']??m['customerName']??m['sender']??'سجل';
-    final subtitle=[m['description'],m['date'],m['status'],if(section=='bookings'&&m['address']!=null)m['address'],if(section=='members')'${m['hourlyPrice']??0} د.ع/ساعة',if(section=='members')'${m['nightlyPrice']??0} د.ع/ليلة'].where((x)=>x!=null&&x.toString().isNotEmpty).join(' • ');
+    final subtitle=[m['description'],m['date'],m['status'],if(section=='bookings'&&m['address']!=null)m['address'],if(section=='members')'${formatPrice(m['hourlyPrice'])} د.ع/ساعة',if(section=='members')'${formatPrice(m['nightlyPrice'])} د.ع/ليلة'].where((x)=>x!=null&&x.toString().isNotEmpty).join(' • ');
     final imgs=List<String>.from(m['images']??[]);
     return GlassPanel(radius:22,child:Padding(padding:const EdgeInsets.all(8),child:Column(children:[
       ListTile(leading:imgs.isNotEmpty?ClipRRect(borderRadius:BorderRadius.circular(15),child:appImage(imgs.first,width:62,height:62,fit:BoxFit.cover)):Container(width:58,height:58,decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[gold.withOpacity(.24),gold.withOpacity(.07)]),borderRadius:BorderRadius.circular(17),border:Border.all(color:gold.withOpacity(.22))),child:const Icon(Icons.spa_outlined,color:gold,size:25)),title:Text('$title',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15)),subtitle:Padding(padding:const EdgeInsets.only(top:5),child:Text(subtitle,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(height:1.35,color:Theme.of(context).colorScheme.onSurface.withOpacity(.68),fontSize:12))),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')edit(m);else if(v=='delete')remove(m);else if(v=='accept')updateBooking(m,'مؤكد');else updateBooking(m,'مرفوض');},itemBuilder:(_)=>[

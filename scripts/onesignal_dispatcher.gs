@@ -236,7 +236,7 @@ function processAlshaikhaNotification_(token, projectId, document) {
     let delivered = false;
     chunks.forEach(function (ids, index) {
       if (sendAlshaikhaOneSignal_(
-        restKey, appId, ids, title, body, data,
+        restKey, appId, ids, title, body, data, fields,
         deterministicAlshaikhaUuid_(notificationId + ':' + index), target
       )) delivered = true;
     });
@@ -276,7 +276,7 @@ function buildAlshaikhaPushBody_(fields, target) {
   return body || 'لديك إشعار جديد';
 }
 
-function sendAlshaikhaOneSignal_(restKey, appId, ids, title, body, data, idempotencyKey, target) {
+function sendAlshaikhaOneSignal_(restKey, appId, ids, title, body, data, fields, idempotencyKey, target) {
   const response = UrlFetchApp.fetch(ALSHAIKHA_ONESIGNAL_ENDPOINT, {
     method: 'post',
     contentType: 'application/json',
@@ -288,6 +288,18 @@ function sendAlshaikhaOneSignal_(restKey, appId, ids, title, body, data, idempot
       android_channel_id: target === 'admin'
         ? ALSHAIKHA_ADMIN_NOTIFICATION_CHANNEL_ID
         : ALSHAIKHA_CLIENT_NOTIFICATION_CHANNEL_ID,
+      // Android groups are scoped by recipient conversation: all admin messages
+      // share one group in the client app; each customer gets a separate group
+      // in the admin app. Non-message notifications remain ungrouped.
+      ...(String(fields.type || '') === 'message' ? {
+        android_group: target === 'admin'
+          ? 'alshaikha_customer_' + String(fields.customerId || fields.conversationId || 'unknown')
+          : 'alshaikha_admin_messages',
+        android_group_message: {
+          ar: '$[notif_count] رسائل جديدة',
+          en: '$[notif_count] new messages'
+        }
+      } : {}),
       priority: 10,
       headings: { ar: title, en: title },
       contents: { ar: body, en: body },

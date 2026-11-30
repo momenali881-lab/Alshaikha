@@ -37,6 +37,22 @@ class OneSignalService {
     }, onError: (_) {});
   }
 
+  static void addForegroundNotificationListener(
+    void Function(Map<String, dynamic>, String?, String?) handler,
+  ) {
+    try {
+      OneSignal.Notifications.addForegroundWillDisplayListener((event) {
+        event.preventDefault();
+        final notification = event.notification;
+        handler(
+          Map<String, dynamic>.from(notification.additionalData ?? const {}),
+          notification.title,
+          notification.body,
+        );
+      });
+    } catch (_) {}
+  }
+
   static void addNotificationClickListener(
     void Function(Map<String, dynamic>) handler,
   ) {
