@@ -26,6 +26,7 @@ Future<void> main() async {
   try {
     OneSignalService.initialize('603a9d8a-365a-4b6f-befd-b213f725c09e');
     OneSignalService.addNotificationClickListener(NotificationService.handleExternalTap);
+    OneSignalService.addForegroundNotificationListener(NotificationService.showIncomingNotification);
   } catch (_) {
     // OneSignal is optional and must never block app startup.
   }
