@@ -300,8 +300,6 @@ function sendAlshaikhaOneSignal_(restKey, appId, ids, title, body, data, fields,
           en: '$[notif_count] new messages'
         }
       } : {}),
-      // Explicitly disable Android expanded big-picture images on push notifications.
-      big_picture: '',
       priority: 10,
       headings: { ar: title, en: title },
       contents: { ar: body, en: body },
