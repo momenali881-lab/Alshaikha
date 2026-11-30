@@ -357,7 +357,7 @@ class _AdminHomeState extends State<AdminHome> {
   Future<void> refresh({bool silent=false}) async {
     if(section=='analytics'){if(mounted)setState(()=>busy=false);return;}
     if(!silent && mounted)setState(()=>busy=true);
-    try { final data=await SharedStore.list(section); if(section=='members')data.sort((a,b)=>(b['createdAt']??'').toString().compareTo((a['createdAt']??'').toString())); if(mounted)setState(()=>rows=data); }
+    try { final data=await SharedStore.list(section); if(section=='members')data.sort((a,b){final ao=int.tryParse('${a['displayOrder']}'),bo=int.tryParse('${b['displayOrder']}');if(ao==null&&bo==null)return 0;if(ao==null)return 1;if(bo==null)return -1;return ao.compareTo(bo);}); if(mounted)setState(()=>rows=data); }
     catch(e){if(!silent&&mounted)note('تعذر تحميل البيانات: $e');}
     finally{if(mounted)setState(()=>busy=false);}
   }
@@ -495,7 +495,7 @@ class _AdminHomeState extends State<AdminHome> {
     )));
     if(result==true){
       final data=<String,dynamic>{'id':section=='members'?memberId:old?['id'],'customerId':selectedCustomerId};
-      if(section=='members'&&old==null)data['createdAt']=DateTime.now().toIso8601String();
+      if(section=='members'&&old==null){final existing=await SharedStore.list('members');final orders=existing.map((m)=>int.tryParse('${m['displayOrder']}')).whereType<int>().toList();data['displayOrder']=(orders.isEmpty?0:orders.reduce((a,b)=>a<b?a:b))-1;}
       for(final key in fields.keys){if(key=='available'||key=='hasPlace'||(section=='members'&&key=='address'))continue;if(section=='bookings'&&key=='memberId'){data[key]=selectedMemberId;continue;}if(section=='bookings'&&key=='date'){data[key]=bookingDate?.toIso8601String()??'';continue;}final v=ctrls[key]!.text.trim();data[key]=(key=='age'||key=='durationMinutes')?int.tryParse(v)??0:(key=='hourlyPrice'||key=='nightlyPrice')?v:v;}
       if(section=='bookings'){final chosen=bookingMembers.where((m)=>m['id']?.toString()==selectedMemberId).toList();data['memberName']=chosen.isEmpty?'':chosen.first['name'];final customer=customerProfiles.where((p)=>p['id']?.toString()==selectedCustomerId).toList();if(customer.isNotEmpty){data['customerId']=selectedCustomerId;if((data['customerName']??'').toString().trim().isEmpty)data['customerName']=customer.first['displayName']??customer.first['username']??'عميل';}}
       if(section=='sessions'){final chosen=sessionMembers.where((m)=>m['id']?.toString()==sessionMemberId).toList();data['memberId']=sessionMemberId==null||sessionMemberId!.isEmpty?null:sessionMemberId;data['memberName']=chosen.isEmpty?'':chosen.first['name'];data['date']=sessionDate?.toIso8601String()??'';}
