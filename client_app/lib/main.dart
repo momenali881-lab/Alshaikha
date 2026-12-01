@@ -484,6 +484,40 @@ Future<void> openNotifications()async{
   await load(silent:true);note('تم إرسال ملف العضو داخل المحادثة');
  }
   Map<String,dynamic>? findMemberById(dynamic id){for(final member in members){if(member['id'].toString()==id?.toString())return member;}return null;}
+ Future<void> _showMessageReactions(Map<String,dynamic> message) async {
+  final messageId=(message['id']??'').toString();
+  final user=FirebaseAuth.instance.currentUser;
+  if(messageId.isEmpty||messageId.startsWith('local_')||user==null)return;
+  const choices=['👍','❤️','😂','😮','😢','🙏'];
+  final selected=await showModalBottomSheet<String>(
+   context:context,
+   builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Padding(
+    padding:const EdgeInsets.symmetric(vertical:18,horizontal:12),
+    child:Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:choices.map((emoji)=>InkWell(
+     onTap:()=>Navigator.pop(ctx,emoji),
+     child:Padding(padding:const EdgeInsets.all(7),child:Text(emoji,style:const TextStyle(fontSize:29))),
+    )).toList()),
+   ))),
+  );
+  if(selected==null)return;
+  try{
+   final reactions=Map<String,dynamic>.from(message['reactions'] is Map?message['reactions'] as Map:{});
+   if(reactions[user.uid]==selected){reactions.remove(user.uid);}else{reactions[user.uid]=selected;}
+   await FirebaseFirestore.instance.collection('messages').doc(messageId).set({'reactions':reactions},SetOptions(merge:true));
+   await load(silent:true);
+  }catch(e){note('تعذر حفظ التفاعل: $e');}
+ }
+ Widget _messageReactionSummary(Map<String,dynamic> message){
+  final raw=message['reactions'];
+  if(raw is! Map||raw.isEmpty)return const SizedBox.shrink();
+  final counts=<String,int>{};
+  for(final value in raw.values){final emoji=value.toString();counts[emoji]=(counts[emoji]??0)+1;}
+  return Padding(padding:const EdgeInsets.only(top:5),child:Wrap(spacing:5,children:counts.entries.map((entry)=>Container(
+   padding:const EdgeInsets.symmetric(horizontal:7,vertical:2),
+   decoration:BoxDecoration(color:Colors.white.withOpacity(.75),borderRadius:BorderRadius.circular(12)),
+   child:Text('${entry.key} ${entry.value}',style:const TextStyle(fontSize:12)),
+  )).toList()));
+ }
  Widget chatMessage(Map<String,dynamic> msg){
   final mine=msg['sender']=='عميل';
   final member=msg['type']=='memberProfile'?findMemberById(msg['memberId']):null;
@@ -492,7 +526,7 @@ Future<void> openNotifications()async{
   final timeLabel=stamp==null?'':TimeOfDay.fromDateTime(stamp.toLocal()).format(context);
   final textColor=Theme.of(context).colorScheme.onSurface;
   final bubbleColor=mine?const Color(0xFFF0DFB5):const Color(0xFFE9E4DA);
-  return Align(
+  return GestureDetector(onLongPress:()=>_showMessageReactions(msg),child:Align(
    alignment:mine?Alignment.centerRight:Alignment.centerLeft,
    child:Container(
     constraints:const BoxConstraints(maxWidth:290),
@@ -514,9 +548,10 @@ Future<void> openNotifications()async{
       ]),style:TextStyle(fontSize:15,height:1.4,color:textColor)),
      if((msg['type']=='memberProfile'||msg['type']=='bookingCard')&&timeLabel.isNotEmpty)
       Padding(padding:const EdgeInsets.only(top:3),child:Text(timeLabel,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))),
+     _messageReactionSummary(msg),
     ])
    )
-  );
+  ));
  }
  Widget bookingMessageCard(Map<String,dynamic> msg)=>GlassPanel(radius:16,child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
   const Row(children:[Icon(Icons.event_available,color:teal),SizedBox(width:7),Text('بطاقة حجز',style:TextStyle(fontWeight:FontWeight.bold,color:plum))]),
