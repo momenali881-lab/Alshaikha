@@ -718,7 +718,10 @@ class _AdminHomeState extends State<AdminHome> {
           return ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:8,vertical:5),
             leading:CircleAvatar(radius:25,backgroundColor:rose.withOpacity(.12),child:const Icon(Icons.person,color:rose)),
             title:Row(children:[Expanded(child:Text(customerLabel(id),style:const TextStyle(fontWeight:FontWeight.bold))),if((customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['chatCategory']??'').toString().isNotEmpty)Icon(Icons.circle,size:11,color:chatCategoryColor((customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['chatCategory']??'').toString()))]),
-            subtitle:Text(chatPreview(latest),maxLines:1,overflow:TextOverflow.ellipsis),
+            subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+              Text((customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['username']??'').toString().isEmpty?'بدون يوزر':'@${customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['username']}',style:const TextStyle(fontSize:11,color:Colors.black54)),
+              Text(chatPreview(latest),maxLines:1,overflow:TextOverflow.ellipsis),
+            ]),
             trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[
               Text(chatTime(latest['createdAt']),style:const TextStyle(fontSize:11,color:Colors.black54)),
               if(unread>0)Padding(padding:const EdgeInsets.only(top:5),child:CircleAvatar(radius:10,backgroundColor:rose,child:Text('$unread',style:const TextStyle(color:Colors.white,fontSize:10,fontWeight:FontWeight.bold))))
