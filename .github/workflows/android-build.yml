@@ -56,7 +56,7 @@ jobs:
         run: |
           flutter pub get
           python3 ../scripts/patch_file_picker_compile_sdk.py
-          flutter build apk --release --dart-define=ALSHAIKHA_NOTIFICATION_WEBHOOK_URL=${{ secrets.ALSHAIKHA_NOTIFICATION_WEBHOOK_URL }}
+          flutter build apk --release --target-platform android-arm64 --split-per-abi --dart-define=ALSHAIKHA_NOTIFICATION_WEBHOOK_URL=${{ secrets.ALSHAIKHA_NOTIFICATION_WEBHOOK_URL }}
       - name: Build client APK
         working-directory: client_app
         env:
@@ -67,13 +67,13 @@ jobs:
           flutter pub get
           python3 ../scripts/patch_file_picker_compile_sdk.py
           flutter build apk --release --dart-define=ALSHAIKHA_NOTIFICATION_WEBHOOK_URL=${{ secrets.ALSHAIKHA_NOTIFICATION_WEBHOOK_URL }}
-      - name: Upload administration APK
+      - name: Verify ARM64 APK signatures\n        run: |\n          APKSIGNER=$(find \"$ANDROID_HOME/build-tools\" -name apksigner -type f | sort -V | tail -n 1)\n          test -n \"$APKSIGNER\"\n          \"$APKSIGNER\" verify --verbose --print-certs admin_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk\n          \"$APKSIGNER\" verify --verbose --print-certs client_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk\n      - name: Upload administration APK
         uses: actions/upload-artifact@v4
         with:
           name: admin_app-apk
-          path: admin_app/build/app/outputs/flutter-apk/app-release.apk
+          path: admin_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
       - name: Upload client APK
         uses: actions/upload-artifact@v4
         with:
           name: client_app-apk
-          path: client_app/build/app/outputs/flutter-apk/app-release.apk
+          path: client_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
