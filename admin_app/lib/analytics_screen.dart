@@ -48,28 +48,30 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
     }
     int numberOf(dynamic value) => value is num ? value.toInt() : int.tryParse('$value') ?? 0;
 
-    final profilesById = <String, Map<String, dynamic>>{
-      for (final doc in customers.docs) doc.id: doc.data(),
-    };
-    final active7 = deviceRows.where((d) {
-      final last = dateOf(d['lastSeen']);
-      return last != null && last.isAfter(sevenDaysAgo);
-    }).length;
-    final active30 = deviceRows.where((d) {
-      final last = dateOf(d['lastSeen']);
-      return last != null && last.isAfter(thirtyDaysAgo);
-    }).length;
+    final accountRows = customers.docs.map((doc) {
+      final profile = doc.data();
+      final userDevices = deviceRows.where((d) => (d['lastUserId'] ?? '').toString() == doc.id).toList();
+      userDevices.sort((a, b) => (dateOf(b['lastSeen']) ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(dateOf(a['lastSeen']) ?? DateTime.fromMillisecondsSinceEpoch(0)));
+      final latest = userDevices.isEmpty ? <String, dynamic>{} : userDevices.first;
+      final lastSeen = dateOf(latest['lastSeen']);
+      return _AccountRow(
+        id: doc.id,
+        displayName: (profile['displayName'] ?? profile['name'] ?? 'عميل').toString(),
+        username: (profile['username'] ?? profile['userName'] ?? '').toString(),
+        isActive: latest['isActive'] == true && lastSeen != null && lastSeen.isAfter(now.subtract(const Duration(minutes: 2))),
+        lastSeen: lastSeen,
+      );
+    }).toList()..sort((a, b) {
+      if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+      return (b.lastSeen ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(a.lastSeen ?? DateTime.fromMillisecondsSinceEpoch(0));
+    });
+    final active7 = accountRows.where((a) => a.lastSeen != null && a.lastSeen!.isAfter(sevenDaysAgo)).length;
+    final active30 = accountRows.where((a) => a.lastSeen != null && a.lastSeen!.isAfter(thirtyDaysAgo)).length;
     final new30 = deviceRows.where((d) {
       final first = dateOf(d['firstSeen']);
       return first != null && first.isAfter(thirtyDaysAgo);
     }).length;
-
-    deviceRows.sort((a, b) {
-      final da = dateOf(a['lastSeen']) ?? DateTime.fromMillisecondsSinceEpoch(0);
-      final db = dateOf(b['lastSeen']) ?? DateTime.fromMillisecondsSinceEpoch(0);
-      return db.compareTo(da);
-    });
-
+    int total(String key) => deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d[key]));
     return _AnalyticsData(
       registeredCustomers: customers.docs.length,
       totalDevices: devices.docs.length,
@@ -78,27 +80,12 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
       activeDevices30: active30,
       totalBookings: bookings.docs.length,
       totalMessages: messages.docs.length,
-      totalLaunches: deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d['launchCount'])),
-      profileViews: deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d['profileViewCount'])),
-      bookingActions: deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d['bookingCount'])),
-      messageActions: deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d['messageCount'])),
-      favoriteActions: deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d['favoriteCount'])),
-      recentDevices: deviceRows.take(30).map((d) {
-        final uid = (d['lastUserId'] ?? '').toString();
-        final profile = profilesById[uid] ?? const <String, dynamic>{};
-        return _DeviceRow(
-          id: d['id'].toString(),
-          customerName: (profile['displayName'] ?? profile['username'] ?? 'عميل').toString(),
-          lastSeen: dateOf(d['lastSeen']),
-          firstSeen: dateOf(d['firstSeen']),
-          lastActivity: (d['lastActivity'] ?? '').toString(),
-          launches: numberOf(d['launchCount']),
-          bookings: numberOf(d['bookingCount']),
-          messages: numberOf(d['messageCount']),
-          profileViews: numberOf(d['profileViewCount']),
-          favorites: numberOf(d['favoriteCount']),
-        );
-      }).toList(),
+      totalLaunches: total('launchCount'),
+      profileViews: total('profileViewCount'),
+      bookingActions: total('bookingCount'),
+      messageActions: total('messageCount'),
+      favoriteActions: total('favoriteCount'),
+      accounts: accountRows,
     );
   }
 
