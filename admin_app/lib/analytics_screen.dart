@@ -48,28 +48,30 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
     }
     int numberOf(dynamic value) => value is num ? value.toInt() : int.tryParse('$value') ?? 0;
 
-    final profilesById = <String, Map<String, dynamic>>{
-      for (final doc in customers.docs) doc.id: doc.data(),
-    };
-    final active7 = deviceRows.where((d) {
-      final last = dateOf(d['lastSeen']);
-      return last != null && last.isAfter(sevenDaysAgo);
-    }).length;
-    final active30 = deviceRows.where((d) {
-      final last = dateOf(d['lastSeen']);
-      return last != null && last.isAfter(thirtyDaysAgo);
-    }).length;
+    final accountRows = customers.docs.map((doc) {
+      final profile = doc.data();
+      final userDevices = deviceRows.where((d) => (d['lastUserId'] ?? '').toString() == doc.id).toList();
+      userDevices.sort((a, b) => (dateOf(b['lastSeen']) ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(dateOf(a['lastSeen']) ?? DateTime.fromMillisecondsSinceEpoch(0)));
+      final latest = userDevices.isEmpty ? <String, dynamic>{} : userDevices.first;
+      final lastSeen = dateOf(latest['lastSeen']);
+      return _AccountRow(
+        id: doc.id,
+        displayName: (profile['displayName'] ?? profile['name'] ?? 'عميل').toString(),
+        username: (profile['username'] ?? profile['userName'] ?? '').toString(),
+        isActive: latest['isActive'] == true && lastSeen != null && lastSeen.isAfter(now.subtract(const Duration(minutes: 2))),
+        lastSeen: lastSeen,
+      );
+    }).toList()..sort((a, b) {
+      if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
+      return (b.lastSeen ?? DateTime.fromMillisecondsSinceEpoch(0)).compareTo(a.lastSeen ?? DateTime.fromMillisecondsSinceEpoch(0));
+    });
+    final active7 = accountRows.where((a) => a.lastSeen != null && a.lastSeen!.isAfter(sevenDaysAgo)).length;
+    final active30 = accountRows.where((a) => a.lastSeen != null && a.lastSeen!.isAfter(thirtyDaysAgo)).length;
     final new30 = deviceRows.where((d) {
       final first = dateOf(d['firstSeen']);
       return first != null && first.isAfter(thirtyDaysAgo);
     }).length;
-
-    deviceRows.sort((a, b) {
-      final da = dateOf(a['lastSeen']) ?? DateTime.fromMillisecondsSinceEpoch(0);
-      final db = dateOf(b['lastSeen']) ?? DateTime.fromMillisecondsSinceEpoch(0);
-      return db.compareTo(da);
-    });
-
+    int total(String key) => deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d[key]));
     return _AnalyticsData(
       registeredCustomers: customers.docs.length,
       totalDevices: devices.docs.length,
@@ -78,27 +80,12 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
       activeDevices30: active30,
       totalBookings: bookings.docs.length,
       totalMessages: messages.docs.length,
-      totalLaunches: deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d['launchCount'])),
-      profileViews: deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d['profileViewCount'])),
-      bookingActions: deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d['bookingCount'])),
-      messageActions: deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d['messageCount'])),
-      favoriteActions: deviceRows.fold<int>(0, (sum, d) => sum + numberOf(d['favoriteCount'])),
-      recentDevices: deviceRows.take(30).map((d) {
-        final uid = (d['lastUserId'] ?? '').toString();
-        final profile = profilesById[uid] ?? const <String, dynamic>{};
-        return _DeviceRow(
-          id: d['id'].toString(),
-          customerName: (profile['displayName'] ?? profile['username'] ?? 'عميل').toString(),
-          lastSeen: dateOf(d['lastSeen']),
-          firstSeen: dateOf(d['firstSeen']),
-          lastActivity: (d['lastActivity'] ?? '').toString(),
-          launches: numberOf(d['launchCount']),
-          bookings: numberOf(d['bookingCount']),
-          messages: numberOf(d['messageCount']),
-          profileViews: numberOf(d['profileViewCount']),
-          favorites: numberOf(d['favoriteCount']),
-        );
-      }).toList(),
+      totalLaunches: total('launchCount'),
+      profileViews: total('profileViewCount'),
+      bookingActions: total('bookingCount'),
+      messageActions: total('messageCount'),
+      favoriteActions: total('favoriteCount'),
+      accounts: accountRows,
     );
   }
 
@@ -234,28 +221,34 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
                   ),
                 ]),
               )),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(4, 12, 4, 6),
-                child: Text('آخر الأجهزة نشاطاً', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+                child: Text('الحسابات المسجلة (${data.accounts.length})', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               ),
-              if (data.recentDevices.isEmpty)
-                const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا توجد أجهزة مسجلة بعد. سيظهر الجهاز بعد تسجيل دخول العميل واتصاله بالإنترنت.'))),
-              ...data.recentDevices.map((device) => Card(
+              if (data.accounts.isEmpty)
+                const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا توجد حسابات عملاء مسجلة بعد.'))),
+              ...data.accounts.map((account) => Card(
+                margin: const EdgeInsets.symmetric(vertical: 4),
                 child: ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.smartphone)),
-                  title: Text(device.customerName),
-                  subtitle: Text('آخر نشاط: ${_activityName(device.lastActivity)}\nآخر ظهور: ${_formatDate(device.lastSeen)}\nأول تشغيل: ${_formatDate(device.firstSeen)}'),
-                  isThreeLine: true,
-                  trailing: PopupMenuButton<void>(
-                    tooltip: 'ملخص النشاط',
-                    itemBuilder: (_) => [
-                      PopupMenuItem<void>(enabled: false, child: Text('فتح التطبيق: ${device.launches}')),
-                      PopupMenuItem<void>(enabled: false, child: Text('الحجوزات: ${device.bookings}')),
-                      PopupMenuItem<void>(enabled: false, child: Text('الرسائل: ${device.messages}')),
-                      PopupMenuItem<void>(enabled: false, child: Text('مشاهدات الملفات: ${device.profileViews}')),
-                      PopupMenuItem<void>(enabled: false, child: Text('المفضلة: ${device.favorites}')),
-                    ],
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  leading: CircleAvatar(
+                    backgroundColor: account.isActive ? const Color(0xFFE0F2E9) : const Color(0xFFECE8E1),
+                    child: Icon(Icons.person, color: account.isActive ? const Color(0xFF16845B) : Colors.brown),
                   ),
+                  title: Text(account.displayName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(account.username.isEmpty ? 'اليوزر: غير متوفر' : 'اليوزر: @${account.username}'),
+                      const SizedBox(height: 4),
+                      Row(children: [
+                        Icon(Icons.circle, size: 9, color: account.isActive ? const Color(0xFF16845B) : Colors.grey),
+                        const SizedBox(width: 5),
+                        Text(account.isActive ? 'نشط الآن' : 'آخر ظهور: ${_formatDate(account.lastSeen)}'),
+                      ]),
+                    ]),
+                  ),
+                  isThreeLine: true,
                 ),
               )),
               const Padding(
@@ -281,40 +274,18 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
 class _AnalyticsData {
   final int registeredCustomers, totalDevices, newDevices30, activeDevices7, activeDevices30;
   final int totalBookings, totalMessages, totalLaunches, profileViews, bookingActions, messageActions, favoriteActions;
-  final List<_DeviceRow> recentDevices;
-
+  final List<_AccountRow> accounts;
   const _AnalyticsData({
-    required this.registeredCustomers,
-    required this.totalDevices,
-    required this.newDevices30,
-    required this.activeDevices7,
-    required this.activeDevices30,
-    required this.totalBookings,
-    required this.totalMessages,
-    required this.totalLaunches,
-    required this.profileViews,
-    required this.bookingActions,
-    required this.messageActions,
-    required this.favoriteActions,
-    required this.recentDevices,
+    required this.registeredCustomers, required this.totalDevices, required this.newDevices30,
+    required this.activeDevices7, required this.activeDevices30, required this.totalBookings,
+    required this.totalMessages, required this.totalLaunches, required this.profileViews,
+    required this.bookingActions, required this.messageActions, required this.favoriteActions,
+    required this.accounts,
   });
 }
-
-class _DeviceRow {
-  final String id, customerName, lastActivity;
-  final DateTime? lastSeen, firstSeen;
-  final int launches, bookings, messages, profileViews, favorites;
-
-  const _DeviceRow({
-    required this.id,
-    required this.customerName,
-    required this.lastSeen,
-    required this.firstSeen,
-    required this.lastActivity,
-    required this.launches,
-    required this.bookings,
-    required this.messages,
-    required this.profileViews,
-    required this.favorites,
-  });
+class _AccountRow {
+  final String id, displayName, username;
+  final bool isActive;
+  final DateTime? lastSeen;
+  const _AccountRow({required this.id, required this.displayName, required this.username, required this.isActive, required this.lastSeen});
 }

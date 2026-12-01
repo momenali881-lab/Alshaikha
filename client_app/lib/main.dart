@@ -233,12 +233,12 @@ class LoginWaveClipper extends CustomClipper<Path>{
 }
 
 class ClientHome extends StatefulWidget { const ClientHome({super.key}); @override State<ClientHome> createState()=>_ClientHomeState(); }
-class _ClientHomeState extends State<ClientHome>{
+class _ClientHomeState extends State<ClientHome> with WidgetsBindingObserver{
  int tab=0;bool busy=true;bool sendingMessage=false;double headerOpacity=1;DateTime? _lastBackPressedAt;final GlobalKey _homeNavGuideKey=GlobalKey();final GlobalKey _chatNavGuideKey=GlobalKey();final GlobalKey _sessionsNavGuideKey=GlobalKey();final GlobalKey _moreNavGuideKey=GlobalKey();final GlobalKey _searchGuideKey=GlobalKey();final GlobalKey _favoritesGuideKey=GlobalKey();final GlobalKey _notificationsGuideKey=GlobalKey();final GlobalKey _themeGuideKey=GlobalKey();final GlobalKey _chatHeaderGuideKey=GlobalKey();final GlobalKey _bookingsGuideKey=GlobalKey();final GlobalKey _accountGuideKey=GlobalKey();String search='';String memberSort='recommended';bool compactMembers=false;bool onlyWithPlace=false;String availabilityFilter='all';String priceFilter='all';String get conversationId => FirebaseAuth.instance.currentUser?.uid ?? 'signed-out';
  List<Map<String,dynamic>> members=[],sessions=[],banners=[],bookings=[],favorites=[],messages=[],notifications=[],announcements=[];String? selectedBookingId;StreamSubscription<Map<String,dynamic>>? notificationTapSub;final Set<String> _seenNotificationIds=<String>{};bool _notificationsInitialized=false;
- final searchCtrl=TextEditingController();final messageCtrl=TextEditingController();final FocusNode chatFocusNode=FocusNode();final ScrollController clientChatScrollController=ScrollController();Timer? poll;Timer? bannerAuto;Timer? topNotificationTimer;final PageController bannerPager=PageController(viewportFraction:.985);int bannerIndex=0;
- @override void initState(){super.initState();WidgetsBinding.instance.addPostFrameCallback((_) async {await _showFirstUseGuide();await _checkRequiredUpdate();});notificationTapSub=NotificationService.taps.listen((data)=>handleNotificationTap(data));WidgetsBinding.instance.addPostFrameCallback((_){final initial=NotificationService.takeInitialTap();if(initial!=null)handleNotificationTap(initial);});_trackActivity('app_open');load();poll=Timer.periodic(const Duration(seconds:5),(_){if(!(tab==1&&chatFocusNode.hasFocus))load(silent:true);});bannerAuto=Timer.periodic(const Duration(seconds:10),(_){if(!mounted||banners.length<2||!bannerPager.hasClients)return;final next=(bannerIndex+1)%banners.length;bannerPager.animateToPage(next,duration:const Duration(milliseconds:550),curve:Curves.easeInOutCubic);});}
- @override void dispose(){poll?.cancel();bannerAuto?.cancel();topNotificationTimer?.cancel();notificationTapSub?.cancel();bannerPager.dispose();searchCtrl.dispose();messageCtrl.dispose();chatFocusNode.dispose();clientChatScrollController.dispose();super.dispose();}
+ final searchCtrl=TextEditingController();final messageCtrl=TextEditingController();final FocusNode chatFocusNode=FocusNode();final ScrollController clientChatScrollController=ScrollController();Timer? presenceHeartbeat;Timer? poll;Timer? bannerAuto;Timer? topNotificationTimer;final PageController bannerPager=PageController(viewportFraction:.985);int bannerIndex=0;
+ @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);presenceHeartbeat=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed)_trackActivity('heartbeat');});WidgetsBinding.instance.addPostFrameCallback((_) async {await _showFirstUseGuide();await _checkRequiredUpdate();});notificationTapSub=NotificationService.taps.listen((data)=>handleNotificationTap(data));WidgetsBinding.instance.addPostFrameCallback((_){final initial=NotificationService.takeInitialTap();if(initial!=null)handleNotificationTap(initial);});_trackActivity('app_open');load();poll=Timer.periodic(const Duration(seconds:5),(_){if(!(tab==1&&chatFocusNode.hasFocus))load(silent:true);});bannerAuto=Timer.periodic(const Duration(seconds:10),(_){if(!mounted||banners.length<2||!bannerPager.hasClients)return;final next=(bannerIndex+1)%banners.length;bannerPager.animateToPage(next,duration:const Duration(milliseconds:550),curve:Curves.easeInOutCubic);});}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);presenceHeartbeat?.cancel();poll?.cancel();bannerAuto?.cancel();topNotificationTimer?.cancel();notificationTapSub?.cancel();bannerPager.dispose();searchCtrl.dispose();messageCtrl.dispose();chatFocusNode.dispose();clientChatScrollController.dispose();super.dispose();}
  Rect? _guideTargetRect(GlobalKey key){
   final targetContext=key.currentContext;
   if(targetContext==null)return null;
@@ -314,6 +314,23 @@ class _ClientHomeState extends State<ClientHome>{
   topNotificationTimer?.cancel();
   topNotificationTimer=Timer(const Duration(seconds:5),()=>messenger.hideCurrentMaterialBanner());
  }
+ @override
+ void didChangeAppLifecycleState(AppLifecycleState state) {
+  if(state==AppLifecycleState.resumed){_trackActivity('app_open');}
+  else if(state==AppLifecycleState.inactive||state==AppLifecycleState.paused||state==AppLifecycleState.detached){_setPresenceInactive();}
+ }
+ Future<void> _setPresenceInactive() async {
+  try {
+   final user=FirebaseAuth.instance.currentUser;
+   if(user==null)return;
+   final prefs=await SharedPreferences.getInstance();
+   final installationId=prefs.getString('alshaikha_installation_id');
+   if(installationId==null||installationId.isEmpty)return;
+   await FirebaseFirestore.instance.collection('app_devices').doc(installationId).set({
+    'lastUserId':user.uid,'isActive':false,'lastSeen':FieldValue.serverTimestamp(),
+   },SetOptions(merge:true));
+  } catch(e){debugPrint('Presence update failed: $e');}
+ }
  Future<void> _trackActivity(String activity) async {
   try {
    final user=FirebaseAuth.instance.currentUser;
@@ -330,6 +347,7 @@ class _ClientHomeState extends State<ClientHome>{
     'installationId':installationId,
     'lastUserId':user.uid,
     'lastSeen':FieldValue.serverTimestamp(),
+    'isActive':true,
     'lastActivity':activity,
     'platform':'android',
     'appVersion':'1.0.0+1',
@@ -466,6 +484,40 @@ Future<void> openNotifications()async{
   await load(silent:true);note('تم إرسال ملف العضو داخل المحادثة');
  }
   Map<String,dynamic>? findMemberById(dynamic id){for(final member in members){if(member['id'].toString()==id?.toString())return member;}return null;}
+ Future<void> _showMessageReactions(Map<String,dynamic> message) async {
+  final messageId=(message['id']??'').toString();
+  final user=FirebaseAuth.instance.currentUser;
+  if(messageId.isEmpty||messageId.startsWith('local_')||user==null)return;
+  const choices=['👍','❤️','😂','😮','😢','🙏'];
+  final selected=await showModalBottomSheet<String>(
+   context:context,
+   builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Padding(
+    padding:const EdgeInsets.symmetric(vertical:18,horizontal:12),
+    child:Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:choices.map((emoji)=>InkWell(
+     onTap:()=>Navigator.pop(ctx,emoji),
+     child:Padding(padding:const EdgeInsets.all(7),child:Text(emoji,style:const TextStyle(fontSize:29))),
+    )).toList()),
+   ))),
+  );
+  if(selected==null)return;
+  try{
+   final reactions=Map<String,dynamic>.from(message['reactions'] is Map?message['reactions'] as Map:{});
+   if(reactions[user.uid]==selected){reactions.remove(user.uid);}else{reactions[user.uid]=selected;}
+   await FirebaseFirestore.instance.collection('messages').doc(messageId).set({'reactions':reactions},SetOptions(merge:true));
+   await load(silent:true);
+  }catch(e){note('تعذر حفظ التفاعل: $e');}
+ }
+ Widget _messageReactionSummary(Map<String,dynamic> message){
+  final raw=message['reactions'];
+  if(raw is! Map||raw.isEmpty)return const SizedBox.shrink();
+  final counts=<String,int>{};
+  for(final value in raw.values){final emoji=value.toString();counts[emoji]=(counts[emoji]??0)+1;}
+  return Padding(padding:const EdgeInsets.only(top:5),child:Wrap(spacing:5,children:counts.entries.map((entry)=>Container(
+   padding:const EdgeInsets.symmetric(horizontal:7,vertical:2),
+   decoration:BoxDecoration(color:Colors.white.withOpacity(.75),borderRadius:BorderRadius.circular(12)),
+   child:Text('${entry.key} ${entry.value}',style:const TextStyle(fontSize:12)),
+  )).toList()));
+ }
  Widget chatMessage(Map<String,dynamic> msg){
   final mine=msg['sender']=='عميل';
   final member=msg['type']=='memberProfile'?findMemberById(msg['memberId']):null;
@@ -474,7 +526,7 @@ Future<void> openNotifications()async{
   final timeLabel=stamp==null?'':TimeOfDay.fromDateTime(stamp.toLocal()).format(context);
   final textColor=Theme.of(context).colorScheme.onSurface;
   final bubbleColor=mine?const Color(0xFFF0DFB5):const Color(0xFFE9E4DA);
-  return Align(
+  return GestureDetector(onLongPress:()=>_showMessageReactions(msg),child:Align(
    alignment:mine?Alignment.centerRight:Alignment.centerLeft,
    child:Container(
     constraints:const BoxConstraints(maxWidth:290),
@@ -496,9 +548,10 @@ Future<void> openNotifications()async{
       ]),style:TextStyle(fontSize:15,height:1.4,color:textColor)),
      if((msg['type']=='memberProfile'||msg['type']=='bookingCard')&&timeLabel.isNotEmpty)
       Padding(padding:const EdgeInsets.only(top:3),child:Text(timeLabel,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))),
+     _messageReactionSummary(msg),
     ])
    )
-  );
+  ));
  }
  Widget bookingMessageCard(Map<String,dynamic> msg)=>GlassPanel(radius:16,child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
   const Row(children:[Icon(Icons.event_available,color:teal),SizedBox(width:7),Text('بطاقة حجز',style:TextStyle(fontWeight:FontWeight.bold,color:plum))]),

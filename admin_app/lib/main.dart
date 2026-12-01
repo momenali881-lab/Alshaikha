@@ -611,6 +611,40 @@ class _AdminHomeState extends State<AdminHome> {
   }
   Map<String,dynamic>? findChatMember(dynamic id){for(final member in chatMembers){if(member['id']==id)return member;}return null;}
   void openSharedMember(Map<String,dynamic> member){showDialog(context:context,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:Text('${member['name']??'ملف العضو'}'),content:SizedBox(width:360,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[if((member['images'] as List? ?? []).isNotEmpty)ClipRRect(borderRadius:BorderRadius.circular(14),child:appImage((member['images'] as List).first,height:180,fit:BoxFit.cover)),ListTile(title:const Text('العمر'),subtitle:Text('${member['age']??'-'}')),ListTile(title:const Text('سعر الساعة'),subtitle:Text('${member['hourlyPrice']??0} د.ع')),ListTile(title:const Text('سعر الليلة'),subtitle:Text('${member['nightlyPrice']??0} د.ع')),if((member['description']??'').toString().isNotEmpty)Text('${member['description']}')]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))])));}
+  Future<void> _showMessageReactions(Map<String,dynamic> message) async {
+    final messageId=(message['id']??'').toString();
+    final user=FirebaseAuth.instance.currentUser;
+    if(messageId.isEmpty||messageId.startsWith('local_')||user==null)return;
+    const choices=['👍','❤️','😂','😮','😢','🙏'];
+    final selected=await showModalBottomSheet<String>(
+      context:context,
+      builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Padding(
+        padding:const EdgeInsets.symmetric(vertical:18,horizontal:12),
+        child:Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:choices.map((emoji)=>InkWell(
+          onTap:()=>Navigator.pop(ctx,emoji),
+          child:Padding(padding:const EdgeInsets.all(7),child:Text(emoji,style:const TextStyle(fontSize:29))),
+        )).toList()),
+      ))),
+    );
+    if(selected==null)return;
+    try{
+      final reactions=Map<String,dynamic>.from(message['reactions'] is Map?message['reactions'] as Map:{});
+      if(reactions[user.uid]==selected){reactions.remove(user.uid);}else{reactions[user.uid]=selected;}
+      await FirebaseFirestore.instance.collection('messages').doc(messageId).set({'reactions':reactions},SetOptions(merge:true));
+      await refresh(silent:true);
+    }catch(e){note('تعذر حفظ التفاعل: $e');}
+  }
+  Widget _messageReactionSummary(Map<String,dynamic> message){
+    final raw=message['reactions'];
+    if(raw is! Map||raw.isEmpty)return const SizedBox.shrink();
+    final counts=<String,int>{};
+    for(final value in raw.values){final emoji=value.toString();counts[emoji]=(counts[emoji]??0)+1;}
+    return Padding(padding:const EdgeInsets.only(top:5),child:Wrap(spacing:5,children:counts.entries.map((entry)=>Container(
+      padding:const EdgeInsets.symmetric(horizontal:7,vertical:2),
+      decoration:BoxDecoration(color:Colors.white.withOpacity(.75),borderRadius:BorderRadius.circular(12)),
+      child:Text('${entry.key} ${entry.value}',style:const TextStyle(fontSize:12)),
+    )).toList()));
+  }
   Widget adminMessageBubble(Map<String,dynamic> m){
     final mine=m['sender']=='الإدارة';
     final member=m['type']=='memberProfile'?findChatMember(m['memberId']):null;
@@ -624,14 +658,14 @@ class _AdminHomeState extends State<AdminHome> {
     Widget? profile;
     if(member!=null){final imgs=List<String>.from(member['images']??[]);Widget avatar=const CircleAvatar(child:Icon(Icons.spa));if(imgs.isNotEmpty){try{avatar=ClipRRect(borderRadius:BorderRadius.circular(9),child:appImage(imgs.first,width:52,height:52,fit:BoxFit.cover));}catch(_){}}profile=GlassPanel(radius:13,child:Padding(padding:const EdgeInsets.all(7),child:Row(children:[avatar,const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??'ملف العضو'}',style:const TextStyle(fontWeight:FontWeight.bold)),const Text('بطاقة ملف العضو',style:TextStyle(fontSize:11))])),const Icon(Icons.badge_outlined,color:rose,size:19)])));}
     final tint=mine?const Color(0xFFE9D8B5):const Color(0xFFE8E0D5);
-    final Widget messageContent=profile!=null?InkWell(onTap:()=>openSharedMember(member!),child:profile!):bookingCard??Text('${m['text']??'تعذر العثور على ملف العضو'}',style:const TextStyle(height:1.35,fontSize:14));
-    return Align(alignment:mine?Alignment.centerLeft:Alignment.centerRight,child:Container(
+    final Widget messageContent=Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[profile!=null?InkWell(onTap:()=>openSharedMember(member!),child:profile!):bookingCard??Text('${m['text']??'تعذر العثور على ملف العضو'}',style:const TextStyle(height:1.35,fontSize:14)),_messageReactionSummary(m)]);
+    return GestureDetector(onLongPress:()=>_showMessageReactions(m),child:Align(alignment:mine?Alignment.centerLeft:Alignment.centerRight,child:Container(
       constraints:const BoxConstraints(maxWidth:310),margin:const EdgeInsets.symmetric(vertical:3),padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),
       decoration:BoxDecoration(color:tint,borderRadius:BorderRadius.circular(15)),
       child:(profile!=null||bookingCard!=null)
         ?Column(crossAxisAlignment:CrossAxisAlignment.end,mainAxisSize:MainAxisSize.min,children:[messageContent,const SizedBox(height:3),Text(time,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))])
         :Row(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.end,children:[Flexible(child:messageContent),const SizedBox(width:7),Text(time,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))]),
-    ));
+    )));
   }
   Future<void> sendAdminMessage() async {
     final value=chatController.text.trim();
@@ -684,7 +718,10 @@ class _AdminHomeState extends State<AdminHome> {
           return ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:8,vertical:5),
             leading:CircleAvatar(radius:25,backgroundColor:rose.withOpacity(.12),child:const Icon(Icons.person,color:rose)),
             title:Row(children:[Expanded(child:Text(customerLabel(id),style:const TextStyle(fontWeight:FontWeight.bold))),if((customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['chatCategory']??'').toString().isNotEmpty)Icon(Icons.circle,size:11,color:chatCategoryColor((customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['chatCategory']??'').toString()))]),
-            subtitle:Text(chatPreview(latest),maxLines:1,overflow:TextOverflow.ellipsis),
+            subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+              Text((customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['username']??'').toString().isEmpty?'بدون يوزر':'@${customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['username']}',style:const TextStyle(fontSize:11,color:Colors.black54)),
+              Text(chatPreview(latest),maxLines:1,overflow:TextOverflow.ellipsis),
+            ]),
             trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[
               Text(chatTime(latest['createdAt']),style:const TextStyle(fontSize:11,color:Colors.black54)),
               if(unread>0)Padding(padding:const EdgeInsets.only(top:5),child:CircleAvatar(radius:10,backgroundColor:rose,child:Text('$unread',style:const TextStyle(color:Colors.white,fontSize:10,fontWeight:FontWeight.bold))))
@@ -715,7 +752,11 @@ class _AdminHomeState extends State<AdminHome> {
     ]);
   }
   Future<bool> handleSystemBack() async {
-    if(section!='members'||showChatConversation){
+    if(section=='messages'&&showChatConversation){
+      setState(()=>showChatConversation=false);
+      return false;
+    }
+    if(section!='members'){
       setState((){section='members';showChatConversation=false;selectedConversationId=null;selectedBookingCustomerId=null;selectedBookingId=null;});
       await refresh();return false;
     }

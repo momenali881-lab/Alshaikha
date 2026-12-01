@@ -4,7 +4,7 @@ name: Build Android APKs
 on:
   workflow_dispatch:
   push:
-    branches: [main, notifications-bookings-polish, feature/notifications-speed-display-2026-11-25, feature/client-member-card-compact-frame, feature/client-chat-header-back-guide, feature/client-home-header-price-filters, feature/admin-bottom-nav-chat-back, feature/animated-intro-client-admin, feature/member-voice-fingerprint, feature/app-update-member-price-notifications]
+    branches: [main, notifications-bookings-polish, feature/notifications-speed-display-2026-11-25, feature/client-member-card-compact-frame, feature/client-chat-header-back-guide, feature/client-home-header-price-filters, feature/admin-bottom-nav-chat-back, feature/animated-intro-client-admin, feature/member-voice-fingerprint, feature/app-update-member-price-notifications, feature/admin-account-presence-chat-reactions-531]
   pull_request:
     branches: [main]
 
@@ -56,7 +56,7 @@ jobs:
         run: |
           flutter pub get
           python3 ../scripts/patch_file_picker_compile_sdk.py
-          flutter build apk --release --dart-define=ALSHAIKHA_NOTIFICATION_WEBHOOK_URL=${{ secrets.ALSHAIKHA_NOTIFICATION_WEBHOOK_URL }}
+          flutter build apk --release --target-platform android-arm64 --split-per-abi --dart-define=ALSHAIKHA_NOTIFICATION_WEBHOOK_URL=${{ secrets.ALSHAIKHA_NOTIFICATION_WEBHOOK_URL }}
       - name: Build client APK
         working-directory: client_app
         env:
@@ -66,14 +66,20 @@ jobs:
         run: |
           flutter pub get
           python3 ../scripts/patch_file_picker_compile_sdk.py
-          flutter build apk --release --dart-define=ALSHAIKHA_NOTIFICATION_WEBHOOK_URL=${{ secrets.ALSHAIKHA_NOTIFICATION_WEBHOOK_URL }}
+          flutter build apk --release --target-platform android-arm64 --split-per-abi --dart-define=ALSHAIKHA_NOTIFICATION_WEBHOOK_URL=${{ secrets.ALSHAIKHA_NOTIFICATION_WEBHOOK_URL }}
+      - name: Verify ARM64 APK signatures
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs admin_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          "$APKSIGNER" verify --verbose --print-certs client_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
       - name: Upload administration APK
         uses: actions/upload-artifact@v4
         with:
           name: admin_app-apk
-          path: admin_app/build/app/outputs/flutter-apk/app-release.apk
+          path: admin_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
       - name: Upload client APK
         uses: actions/upload-artifact@v4
         with:
           name: client_app-apk
-          path: client_app/build/app/outputs/flutter-apk/app-release.apk
+          path: client_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
