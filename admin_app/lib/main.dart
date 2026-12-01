@@ -715,8 +715,12 @@ class _AdminHomeState extends State<AdminHome> {
     ]);
   }
   Future<bool> handleSystemBack() async {
-    if(section!='members'||showChatConversation){
-      setState((){section='members';showChatConversation=false;selectedConversationId=null;selectedBookingCustomerId=null;selectedBookingId=null;});
+    if(section=='messages'&&showChatConversation){
+      setState(()=>showChatConversation=false);
+      return false;
+    }
+    if(section!='members'){
+      setState(()=>{section='members';showChatConversation=false;selectedConversationId=null;selectedBookingCustomerId=null;selectedBookingId=null;});
       await refresh();return false;
     }
     final now=DateTime.now();
