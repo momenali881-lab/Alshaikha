@@ -4,7 +4,7 @@ name: Build Android APKs
 on:
   workflow_dispatch:
   push:
-    branches: [main, notifications-bookings-polish, feature/notifications-speed-display-2026-11-25, feature/client-member-card-compact-frame, feature/client-chat-header-back-guide, feature/client-home-header-price-filters, feature/admin-bottom-nav-chat-back, feature/animated-intro-client-admin, feature/member-voice-fingerprint, fix/push-delivery-grouping-2026-12-01]
+    branches: [main, notifications-bookings-polish, feature/notifications-speed-display-2026-11-25, feature/client-member-card-compact-frame, feature/client-chat-header-back-guide, feature/client-home-header-price-filters, feature/admin-bottom-nav-chat-back, feature/animated-intro-client-admin, feature/member-voice-fingerprint, fix/push-delivery-grouping-2026-12-01, perf/reduce-apk-size-2026-12-01]
   pull_request:
     branches: [main]
 
@@ -47,7 +47,7 @@ jobs:
           cd admin_app && flutter create --platforms=android . && cd ..
           cd client_app && flutter create --platforms=android . && cd ..
           python3 scripts/prepare_android.py
-      - name: Build administration APK
+      - name: Build administration APK (universal)
         working-directory: admin_app
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -57,7 +57,7 @@ jobs:
           flutter pub get
           python3 ../scripts/patch_file_picker_compile_sdk.py
           flutter build apk --release --dart-define=ALSHAIKHA_NOTIFICATION_WEBHOOK_URL=${{ secrets.ALSHAIKHA_NOTIFICATION_WEBHOOK_URL }}
-      - name: Build client APK
+      - name: Build client APK (universal)
         working-directory: client_app
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -67,13 +67,42 @@ jobs:
           flutter pub get
           python3 ../scripts/patch_file_picker_compile_sdk.py
           flutter build apk --release --dart-define=ALSHAIKHA_NOTIFICATION_WEBHOOK_URL=${{ secrets.ALSHAIKHA_NOTIFICATION_WEBHOOK_URL }}
-      - name: Upload administration APK
+      - name: Upload universal administration APK
         uses: actions/upload-artifact@v4
         with:
           name: admin_app-apk
           path: admin_app/build/app/outputs/flutter-apk/app-release.apk
-      - name: Upload client APK
+      - name: Upload universal client APK
         uses: actions/upload-artifact@v4
         with:
           name: client_app-apk
+          path: client_app/build/app/outputs/flutter-apk/app-release.apk
+
+      # Also publish smaller 64-bit-only builds. Keep the universal APKs above
+      # for compatibility with older 32-bit devices and the existing update flow.
+      - name: Build administration APK (ARM64)
+        working-directory: admin_app
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release --target-platform android-arm64 --dart-define=ALSHAIKHA_NOTIFICATION_WEBHOOK_URL=${{ secrets.ALSHAIKHA_NOTIFICATION_WEBHOOK_URL }}
+      - name: Upload administration ARM64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin_app-arm64-apk
+          path: admin_app/build/app/outputs/flutter-apk/app-release.apk
+      - name: Build client APK (ARM64)
+        working-directory: client_app
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release --target-platform android-arm64 --dart-define=ALSHAIKHA_NOTIFICATION_WEBHOOK_URL=${{ secrets.ALSHAIKHA_NOTIFICATION_WEBHOOK_URL }}
+      - name: Upload client ARM64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: client_app-arm64-apk
           path: client_app/build/app/outputs/flutter-apk/app-release.apk
