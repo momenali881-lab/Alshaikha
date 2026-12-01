@@ -18,14 +18,42 @@ class SharedStore {
     try {
       final idToken = await user.getIdToken();
       if (idToken == null || idToken.isEmpty) return;
-      await http.post(
-        Uri.parse(_notificationWebhookUrl),
-        headers: const {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'notificationId': notificationId,
-          'idToken': idToken,
-        }),
-      ).timeout(const Duration(seconds: 10));
+      // Apps Script may return HTTP 200 with {ok:false}; treat that as a
+      // failed immediate dispatch so it is visible in logs and the scheduled
+      // fallback can safely pick up the still-pending Firestore notification.
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          final response = await http.post(
+            Uri.parse(_notificationWebhookUrl),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'notificationId': notificationId,
+              'idToken': idToken,
+            }),
+          ).timeout(const Duration(seconds: 12));
+          Map<String, dynamic> result = <String, dynamic>{};
+          try {
+            final decoded = jsonDecode(response.body);
+            if (decoded is Map) result = Map<String, dynamic>.from(decoded);
+          } catch (_) {}
+          if (response.statusCode >= 200 &&
+              response.statusCode < 300 &&
+              result['ok'] != false) {
+            return;
+          }
+          throw StateError(
+            'Notification webhook failed (HTTP ${response.statusCode})',
+          );
+        } catch (error) {
+          // A retry is safe: the server uses a deterministic OneSignal
+          // idempotency key for each Firestore notification.
+          if (attempt == 1) {
+            print('Immediate notification dispatch failed: $error');
+          } else {
+            await Future<void>.delayed(const Duration(seconds: 2));
+          }
+        }
+      }
     } catch (_) {
       // The one-minute Apps Script trigger remains the delivery fallback.
     }
