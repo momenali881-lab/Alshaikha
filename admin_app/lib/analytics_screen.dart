@@ -234,28 +234,34 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
                   ),
                 ]),
               )),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(4, 12, 4, 6),
-                child: Text('آخر الأجهزة نشاطاً', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+                child: Text('الحسابات المسجلة (${data.accounts.length})', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
               ),
-              if (data.recentDevices.isEmpty)
-                const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا توجد أجهزة مسجلة بعد. سيظهر الجهاز بعد تسجيل دخول العميل واتصاله بالإنترنت.'))),
-              ...data.recentDevices.map((device) => Card(
+              if (data.accounts.isEmpty)
+                const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('لا توجد حسابات عملاء مسجلة بعد.'))),
+              ...data.accounts.map((account) => Card(
+                margin: const EdgeInsets.symmetric(vertical: 4),
                 child: ListTile(
-                  leading: const CircleAvatar(child: Icon(Icons.smartphone)),
-                  title: Text(device.customerName),
-                  subtitle: Text('آخر نشاط: ${_activityName(device.lastActivity)}\nآخر ظهور: ${_formatDate(device.lastSeen)}\nأول تشغيل: ${_formatDate(device.firstSeen)}'),
-                  isThreeLine: true,
-                  trailing: PopupMenuButton<void>(
-                    tooltip: 'ملخص النشاط',
-                    itemBuilder: (_) => [
-                      PopupMenuItem<void>(enabled: false, child: Text('فتح التطبيق: ${device.launches}')),
-                      PopupMenuItem<void>(enabled: false, child: Text('الحجوزات: ${device.bookings}')),
-                      PopupMenuItem<void>(enabled: false, child: Text('الرسائل: ${device.messages}')),
-                      PopupMenuItem<void>(enabled: false, child: Text('مشاهدات الملفات: ${device.profileViews}')),
-                      PopupMenuItem<void>(enabled: false, child: Text('المفضلة: ${device.favorites}')),
-                    ],
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  leading: CircleAvatar(
+                    backgroundColor: account.isActive ? const Color(0xFFE0F2E9) : const Color(0xFFECE8E1),
+                    child: Icon(Icons.person, color: account.isActive ? const Color(0xFF16845B) : Colors.brown),
                   ),
+                  title: Text(account.displayName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(account.username.isEmpty ? 'اليوزر: غير متوفر' : 'اليوزر: @${account.username}'),
+                      const SizedBox(height: 4),
+                      Row(children: [
+                        Icon(Icons.circle, size: 9, color: account.isActive ? const Color(0xFF16845B) : Colors.grey),
+                        const SizedBox(width: 5),
+                        Text(account.isActive ? 'نشط الآن' : 'آخر ظهور: ${_formatDate(account.lastSeen)}'),
+                      ]),
+                    ]),
+                  ),
+                  isThreeLine: true,
                 ),
               )),
               const Padding(
@@ -281,40 +287,18 @@ class _AdminAnalyticsScreenState extends State<AdminAnalyticsScreen> {
 class _AnalyticsData {
   final int registeredCustomers, totalDevices, newDevices30, activeDevices7, activeDevices30;
   final int totalBookings, totalMessages, totalLaunches, profileViews, bookingActions, messageActions, favoriteActions;
-  final List<_DeviceRow> recentDevices;
-
+  final List<_AccountRow> accounts;
   const _AnalyticsData({
-    required this.registeredCustomers,
-    required this.totalDevices,
-    required this.newDevices30,
-    required this.activeDevices7,
-    required this.activeDevices30,
-    required this.totalBookings,
-    required this.totalMessages,
-    required this.totalLaunches,
-    required this.profileViews,
-    required this.bookingActions,
-    required this.messageActions,
-    required this.favoriteActions,
-    required this.recentDevices,
+    required this.registeredCustomers, required this.totalDevices, required this.newDevices30,
+    required this.activeDevices7, required this.activeDevices30, required this.totalBookings,
+    required this.totalMessages, required this.totalLaunches, required this.profileViews,
+    required this.bookingActions, required this.messageActions, required this.favoriteActions,
+    required this.accounts,
   });
 }
-
-class _DeviceRow {
-  final String id, customerName, lastActivity;
-  final DateTime? lastSeen, firstSeen;
-  final int launches, bookings, messages, profileViews, favorites;
-
-  const _DeviceRow({
-    required this.id,
-    required this.customerName,
-    required this.lastSeen,
-    required this.firstSeen,
-    required this.lastActivity,
-    required this.launches,
-    required this.bookings,
-    required this.messages,
-    required this.profileViews,
-    required this.favorites,
-  });
+class _AccountRow {
+  final String id, displayName, username;
+  final bool isActive;
+  final DateTime? lastSeen;
+  const _AccountRow({required this.id, required this.displayName, required this.username, required this.isActive, required this.lastSeen});
 }
