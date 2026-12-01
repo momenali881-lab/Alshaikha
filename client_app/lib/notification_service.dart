@@ -69,6 +69,36 @@ class NotificationService {
       )),
       payload: jsonEncode(data),
     ));
+
+    // Foreground notifications are rendered locally (OneSignal's native
+    // notification is suppressed). Add one stable Android group-summary row
+    // so multiple messages collapse into a single conversation notification.
+    if (isMessage) {
+      final summaryId = _stableNotificationGroupId(groupKey);
+      unawaited(_local.show(
+        summaryId,
+        title,
+        'رسائل جديدة',
+        NotificationDetails(android: AndroidNotificationDetails(
+          channelId, 'إشعارات الشيخة',
+          channelDescription: 'ملخص رسائل المحادثة',
+          importance: Importance.low,
+          priority: Priority.low,
+          playSound: false,
+          onlyAlertOnce: true,
+          groupKey: groupKey,
+          setAsGroupSummary: true,
+        )),
+      ));
+    }
+  }
+
+  static int _stableNotificationGroupId(String value) {
+    var hash = 0;
+    for (final unit in value.codeUnits) {
+      hash = (hash * 31 + unit) & 0x7fffffff;
+    }
+    return hash == 0 ? 1 : hash;
   }
 
   static Future<void> _replyToNotification(String? payload, String? reply) async {
