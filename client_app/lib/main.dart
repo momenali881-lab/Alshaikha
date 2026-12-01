@@ -233,12 +233,12 @@ class LoginWaveClipper extends CustomClipper<Path>{
 }
 
 class ClientHome extends StatefulWidget { const ClientHome({super.key}); @override State<ClientHome> createState()=>_ClientHomeState(); }
-class _ClientHomeState extends State<ClientHome>{
+class _ClientHomeState extends State<ClientHome> with WidgetsBindingObserver{
  int tab=0;bool busy=true;bool sendingMessage=false;double headerOpacity=1;DateTime? _lastBackPressedAt;final GlobalKey _homeNavGuideKey=GlobalKey();final GlobalKey _chatNavGuideKey=GlobalKey();final GlobalKey _sessionsNavGuideKey=GlobalKey();final GlobalKey _moreNavGuideKey=GlobalKey();final GlobalKey _searchGuideKey=GlobalKey();final GlobalKey _favoritesGuideKey=GlobalKey();final GlobalKey _notificationsGuideKey=GlobalKey();final GlobalKey _themeGuideKey=GlobalKey();final GlobalKey _chatHeaderGuideKey=GlobalKey();final GlobalKey _bookingsGuideKey=GlobalKey();final GlobalKey _accountGuideKey=GlobalKey();String search='';String memberSort='recommended';bool compactMembers=false;bool onlyWithPlace=false;String availabilityFilter='all';String priceFilter='all';String get conversationId => FirebaseAuth.instance.currentUser?.uid ?? 'signed-out';
  List<Map<String,dynamic>> members=[],sessions=[],banners=[],bookings=[],favorites=[],messages=[],notifications=[],announcements=[];String? selectedBookingId;StreamSubscription<Map<String,dynamic>>? notificationTapSub;final Set<String> _seenNotificationIds=<String>{};bool _notificationsInitialized=false;
  final searchCtrl=TextEditingController();final messageCtrl=TextEditingController();final FocusNode chatFocusNode=FocusNode();final ScrollController clientChatScrollController=ScrollController();Timer? poll;Timer? bannerAuto;Timer? topNotificationTimer;final PageController bannerPager=PageController(viewportFraction:.985);int bannerIndex=0;
- @override void initState(){super.initState();WidgetsBinding.instance.addPostFrameCallback((_) async {await _showFirstUseGuide();await _checkRequiredUpdate();});notificationTapSub=NotificationService.taps.listen((data)=>handleNotificationTap(data));WidgetsBinding.instance.addPostFrameCallback((_){final initial=NotificationService.takeInitialTap();if(initial!=null)handleNotificationTap(initial);});_trackActivity('app_open');load();poll=Timer.periodic(const Duration(seconds:5),(_){if(!(tab==1&&chatFocusNode.hasFocus))load(silent:true);});bannerAuto=Timer.periodic(const Duration(seconds:10),(_){if(!mounted||banners.length<2||!bannerPager.hasClients)return;final next=(bannerIndex+1)%banners.length;bannerPager.animateToPage(next,duration:const Duration(milliseconds:550),curve:Curves.easeInOutCubic);});}
- @override void dispose(){poll?.cancel();bannerAuto?.cancel();topNotificationTimer?.cancel();notificationTapSub?.cancel();bannerPager.dispose();searchCtrl.dispose();messageCtrl.dispose();chatFocusNode.dispose();clientChatScrollController.dispose();super.dispose();}
+ @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);presenceHeartbeat=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed)_trackActivity('heartbeat');});WidgetsBinding.instance.addPostFrameCallback((_) async {await _showFirstUseGuide();await _checkRequiredUpdate();});notificationTapSub=NotificationService.taps.listen((data)=>handleNotificationTap(data));WidgetsBinding.instance.addPostFrameCallback((_){final initial=NotificationService.takeInitialTap();if(initial!=null)handleNotificationTap(initial);});_trackActivity('app_open');load();poll=Timer.periodic(const Duration(seconds:5),(_){if(!(tab==1&&chatFocusNode.hasFocus))load(silent:true);});bannerAuto=Timer.periodic(const Duration(seconds:10),(_){if(!mounted||banners.length<2||!bannerPager.hasClients)return;final next=(bannerIndex+1)%banners.length;bannerPager.animateToPage(next,duration:const Duration(milliseconds:550),curve:Curves.easeInOutCubic);});}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);presenceHeartbeat?.cancel();poll?.cancel();bannerAuto?.cancel();topNotificationTimer?.cancel();notificationTapSub?.cancel();bannerPager.dispose();searchCtrl.dispose();messageCtrl.dispose();chatFocusNode.dispose();clientChatScrollController.dispose();super.dispose();}
  Rect? _guideTargetRect(GlobalKey key){
   final targetContext=key.currentContext;
   if(targetContext==null)return null;
@@ -314,6 +314,23 @@ class _ClientHomeState extends State<ClientHome>{
   topNotificationTimer?.cancel();
   topNotificationTimer=Timer(const Duration(seconds:5),()=>messenger.hideCurrentMaterialBanner());
  }
+ @override
+ void didChangeAppLifecycleState(AppLifecycleState state) {
+  if(state==AppLifecycleState.resumed){_trackActivity('app_open');}
+  else if(state==AppLifecycleState.inactive||state==AppLifecycleState.paused||state==AppLifecycleState.detached){_setPresenceInactive();}
+ }
+ Future<void> _setPresenceInactive() async {
+  try {
+   final user=FirebaseAuth.instance.currentUser;
+   if(user==null)return;
+   final prefs=await SharedPreferences.getInstance();
+   final installationId=prefs.getString('alshaikha_installation_id');
+   if(installationId==null||installationId.isEmpty)return;
+   await FirebaseFirestore.instance.collection('app_devices').doc(installationId).set({
+    'lastUserId':user.uid,'isActive':false,'lastSeen':FieldValue.serverTimestamp(),
+   },SetOptions(merge:true));
+  } catch(e){debugPrint('Presence update failed: $e');}
+ }
  Future<void> _trackActivity(String activity) async {
   try {
    final user=FirebaseAuth.instance.currentUser;
@@ -330,6 +347,7 @@ class _ClientHomeState extends State<ClientHome>{
     'installationId':installationId,
     'lastUserId':user.uid,
     'lastSeen':FieldValue.serverTimestamp(),
+    'isActive':true,
     'lastActivity':activity,
     'platform':'android',
     'appVersion':'1.0.0+1',
