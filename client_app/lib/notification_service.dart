@@ -46,9 +46,12 @@ class NotificationService {
     if (title == null || title.isEmpty) return;
     final target = data['target']?.toString() ?? '';
     final isMessage = data['type']?.toString() == 'message';
+    final conversationId = (data['conversationId'] ??
+            data['customerId'] ?? (target == 'admin' ? 'unknown' : 'support'))
+        .toString();
     final groupKey = target == 'admin'
-        ? 'alshaikha_customer_${data['customerId'] ?? data['conversationId'] ?? 'unknown'}'
-        : 'alshaikha_admin_messages';
+        ? 'alshaikha_chat_$conversationId'
+        : 'alshaikha_chat_admin_$conversationId';
     unawaited(_local.show(
       DateTime.now().millisecondsSinceEpoch.remainder(2147483647),
       title, body ?? '',
@@ -78,7 +81,7 @@ class NotificationService {
       unawaited(_local.show(
         summaryId,
         title,
-        'رسائل جديدة',
+        body ?? 'رسائل جديدة',
         NotificationDetails(android: AndroidNotificationDetails(
           channelId, 'إشعارات الشيخة',
           channelDescription: 'ملخص رسائل المحادثة',
@@ -89,6 +92,7 @@ class NotificationService {
           groupKey: groupKey,
           setAsGroupSummary: true,
         )),
+        payload: jsonEncode(data),
       ));
     }
   }
