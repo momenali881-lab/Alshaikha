@@ -4,7 +4,7 @@ name: Build Android APKs
 on:
   workflow_dispatch:
   push:
-    branches: [main, notifications-bookings-polish, feature/notifications-speed-display-2026-11-25, feature/client-member-card-compact-frame, feature/client-chat-header-back-guide, feature/client-home-header-price-filters, feature/admin-bottom-nav-chat-back, feature/animated-intro-client-admin, feature/member-voice-fingerprint, feature/app-update-member-price-notifications, feature/admin-account-presence-chat-reactions-531]
+    branches: [main, notifications-bookings-polish, feature/notifications-speed-display-2026-11-25, feature/client-member-card-compact-frame, feature/client-chat-header-back-guide, feature/client-home-header-price-filters, feature/admin-bottom-nav-chat-back, feature/animated-intro-client-admin, feature/member-voice-fingerprint, feature/app-update-member-price-notifications, feature/admin-account-presence-chat-reactions-531, fix/member-prices-newest-first-2026-12-02]
   pull_request:
     branches: [main]
 
