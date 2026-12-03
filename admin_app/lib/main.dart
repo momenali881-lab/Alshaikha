@@ -840,6 +840,7 @@ class _AdminHomeState extends State<AdminHome> {
         uploaded++;
       }
       note('تم رفع $uploaded بصمة صوتية إلى المكتبة');
+      if(mounted){Navigator.of(context).pop();await showAdminVoiceLibrary();}
     }catch(e){note('تعذر رفع البصمات الصوتية: $e');}
     finally{if(mounted)setState(()=>voiceLibraryBusy=false);}
   }
