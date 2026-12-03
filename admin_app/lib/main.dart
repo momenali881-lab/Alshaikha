@@ -856,15 +856,109 @@ class _AdminHomeState extends State<AdminHome> {
       note('تم إرسال البصمة الصوتية');
     }catch(e){note('تعذر إرسال البصمة الصوتية: $e');}
   }
-  Future<void> showAdminVoiceLibrary()async{
-    var voices=<Map<String,dynamic>>[];
-    try{voices=await SharedStore.list('admin_voice_library');}catch(e){note('تعذر تحميل مكتبة البصمات: $e');return;}
-    if(!mounted)return;
-    await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Padding(padding:const EdgeInsets.all(14),child:Column(mainAxisSize:MainAxisSize.min,children:[
-      Row(children:[const Expanded(child:Text('مكتبة البصمات الصوتية',style:TextStyle(fontSize:18,fontWeight:FontWeight.w800))),IconButton(onPressed:voiceLibraryBusy?null:uploadAdminVoiceFiles,icon:voiceLibraryBusy?const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.add_circle_outline),tooltip:'رفع أصوات متعددة')]),
-      if(voices.isEmpty)const Padding(padding:EdgeInsets.all(22),child:Text('لا توجد بصمات محفوظة. ارفع ملفات صوتية لإضافتها إلى المكتبة.'))
-      else Flexible(child:ListView.separated(shrinkWrap:true,itemCount:voices.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(context,index){final voice=voices[index];return ListTile(leading:const Icon(Icons.graphic_eq_rounded,color:gold),title:Text((voice['name']??'بصمة صوتية').toString(),maxLines:1,overflow:TextOverflow.ellipsis),subtitle:const Text('اضغط للإرسال إلى المحادثة الحالية'),trailing:IconButton(tooltip:'حذف من المكتبة',icon:const Icon(Icons.delete_outline,color:rose),onPressed:()async{final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('حذف البصمة؟'),content:const Text('سيتم حذفها من المكتبة والتخزين.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف'))]));if(ok==true){try{await MemberAudioStorage.delete(voice['path']?.toString());await SharedStore.delete('admin_voice_library',voice['id'].toString());Navigator.pop(ctx);showAdminVoiceLibrary();}catch(e){note('تعذر حذف البصمة: $e');}}},onTap:(){Navigator.pop(ctx);sendLibraryVoice(voice);});}))
-    ])))));
+  Future<void> showAdminVoiceLibrary() async {
+    final voices = await SharedStore.list('admin_voice_library');
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'مكتبة البصمات الصوتية',
+                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'رفع أصوات متعددة',
+                      onPressed: voiceLibraryBusy ? null : uploadAdminVoiceFiles,
+                      icon: voiceLibraryBusy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.add_circle_outline),
+                    ),
+                  ],
+                ),
+                if (voices.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(22),
+                    child: Text('لا توجد بصمات محفوظة. ارفع ملفات صوتية لإضافتها إلى المكتبة.'),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: voices.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final voice = voices[index];
+                        return ListTile(
+                          leading: const Icon(Icons.graphic_eq_rounded, color: gold),
+                          title: Text(
+                            (voice['name'] ?? 'بصمة صوتية').toString(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: const Text('اضغط لإرسالها إلى المحادثة الحالية'),
+                          trailing: IconButton(
+                            tooltip: 'حذف من المكتبة',
+                            icon: const Icon(Icons.delete_outline, color: rose),
+                            onPressed: () async {
+                              final ok = await showDialog<bool>(
+                                context: context,
+                                builder: (dialogContext) => AlertDialog(
+                                  title: const Text('حذف البصمة؟'),
+                                  content: const Text('سيتم حذفها من المكتبة والتخزين.'),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(dialogContext, false),
+                                      child: const Text('إلغاء'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(dialogContext, true),
+                                      child: const Text('حذف'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (ok == true) {
+                                try {
+                                  await MemberAudioStorage.delete(voice['path']?.toString());
+                                  await SharedStore.delete('admin_voice_library', voice['id'].toString());
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                  if (mounted) await showAdminVoiceLibrary();
+                                } catch (e) {
+                                  note('تعذر حذف البصمة: $e');
+                                }
+                              }
+                            },
+                          ),
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            sendLibraryVoice(voice);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
   Future<void> createBookingFromChat() async {
     final previous=section;
