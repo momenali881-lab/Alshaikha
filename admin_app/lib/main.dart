@@ -686,30 +686,12 @@ class _AdminHomeState extends State<AdminHome> {
         await file.writeAsBytes(jpegBytes, flush: true);
         files.add(XFile(file.path, mimeType: 'image/jpeg'));
       }
-      // Send all actual JPEG files together as one album.
+      // Share the complete photo set together first.
       await Share.shareXFiles(files, subject: 'صور ملف $name - مركز الشيخة');
       if (!mounted) return;
-      // Ask for a separate text share after the album share sheet has closed.
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: const Text('تم تجهيز صور العضو'),
-            content: const Text('اضغط «إرسال الوصف» لإرسال بيانات العضو برسالة واحدة بعد الصور.'),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('لاحقاً')),
-              FilledButton(
-                onPressed: () async {
-                  Navigator.pop(dialogContext);
-                  await Share.share(details, subject: 'تفاصيل ملف $name - مركز الشيخة');
-                },
-                child: const Text('إرسال الوصف'),
-              ),
-            ],
-          ),
-        ),
-      );
+      // Open a second share sheet for one single caption/message automatically.
+      // Android/WhatsApp still requires the user to confirm the text share.
+      await Share.share(details, subject: 'تفاصيل ملف $name - مركز الشيخة');
     } catch (e) {
       note('تعذرت مشاركة صور العضو: $e');
     }
