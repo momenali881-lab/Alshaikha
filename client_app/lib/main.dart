@@ -581,8 +581,14 @@ Future<void> openNotifications()async{
       Row(children:[ClipRRect(borderRadius:BorderRadius.circular(11),child:photo(member,size:62)),const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??'عضو الكادر'}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15)),const SizedBox(height:4),Text('${formatIqdPrice(member['hourlyPrice'])} د.ع / ساعة',style:TextStyle(color:accent,fontWeight:FontWeight.w800)),const SizedBox(height:3),_memberInfoPill(member['available']==false?'غير متاح':'متاح للحجز',member['available']==false?Colors.grey:teal)])),Icon(Icons.open_in_new_rounded,color:accent)]),
       const SizedBox(height:7),Row(children:[Expanded(child:Text(member['hasPlace']==true?'يوجد مكان':'بدون مكان',style:TextStyle(fontSize:11,color:Theme.of(context).hintColor))),TextButton.icon(onPressed:()=>openMember(member),icon:const Icon(Icons.person_search_rounded,size:16),label:const Text('عرض الملف'))])
      ]))),
+     if(msg['type']=='audio')Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text((msg['audioName']??'بصمة صوتية').toString(),style:const TextStyle(fontWeight:FontWeight.w800)),
+      const SizedBox(height:5),
+      MemberVoicePlayer(url:(msg['audioPath']??'').toString()),
+      if(timeLabel.isNotEmpty)Padding(padding:const EdgeInsets.only(top:3),child:Text(timeLabel,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))),
+     ]),
      if(msg['type']=='bookingCard')bookingMessageCard(msg),
-     if(msg['type']!='memberProfile'&&msg['type']!='bookingCard'||member==null&&msg['type']=='memberProfile')
+     if(msg['type']!='memberProfile'&&msg['type']!='bookingCard'&&msg['type']!='audio'||member==null&&msg['type']=='memberProfile')
       Text.rich(TextSpan(children:[
        TextSpan(text:'${msg['text']??'تعذر العثور على ملف العضو'}'),
        if(timeLabel.isNotEmpty)TextSpan(text:'  $timeLabel',style:TextStyle(fontSize:9,color:Theme.of(context).hintColor)),
