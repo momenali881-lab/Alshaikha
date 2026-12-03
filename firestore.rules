@@ -86,8 +86,11 @@ service cloud.firestore {
           && request.resource.data.senderId == request.auth.uid));
       allow update: if isAdmin() || (signedIn()
         && resource.data.conversationId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
-        && request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid]));
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions', 'deliveryStatus', 'deliveredAt', 'readAt'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['deliveryStatus', 'deliveredAt', 'readAt'])
+          || resource.data.senderId != request.auth.uid)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['reactions'])
+          || request.resource.data.get('reactions', {}).diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])));
       allow delete: if isAdmin();
     }
     match /notifications/{id} {
