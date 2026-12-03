@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
+import 'member_audio_storage.dart';
 
 class MemberVoicePlayer extends StatefulWidget {
   final String url;
@@ -18,13 +19,20 @@ class _MemberVoicePlayerState extends State<MemberVoicePlayer> {
   void initState() {
     super.initState();
     _player = AudioPlayer();
-    unawaited(_player.setUrl(widget.url).catchError((Object _) => null));
+    unawaited(_load());
   }
 
   @override
   void didUpdateWidget(covariant MemberVoicePlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.url != widget.url) _player.setUrl(widget.url).catchError((_) {});
+    if (oldWidget.url != widget.url) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final resolved = await MemberAudioStorage.playbackUrl(widget.url);
+      await _player.setUrl(resolved);
+    } catch (_) {}
   }
 
   @override
