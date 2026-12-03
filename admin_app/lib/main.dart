@@ -325,6 +325,8 @@ class _AdminHomeState extends State<AdminHome> {
   DateTime? _lastBackPress;
   bool fromChatBooking=false;
   bool showChatConversation=false;
+  bool showArchivedChats=false;
+  bool voiceLibraryBusy=false;
   String section='members'; String? selectedConversationId; String? selectedBookingCustomerId; String? selectedBookingId; StreamSubscription<Map<String,dynamic>>? notificationTapSub; final Set<String> _seenNotificationIds=<String>{}; bool _notificationsInitialized=false; List<Map<String,dynamic>> rows=[]; List<Map<String,dynamic>> chatMembers=[]; List<Map<String,dynamic>> customerProfiles=[]; List<Map<String,dynamic>> notifications=[]; bool busy=true; Timer? poll; Timer? topNotificationTimer; final chatController=TextEditingController(); final FocusNode chatFocusNode=FocusNode(); final ScrollController adminChatScrollController=ScrollController();
   @override void initState(){super.initState();notificationTapSub=NotificationService.taps.listen((data)=>handleNotificationTap(data));WidgetsBinding.instance.addPostFrameCallback((_){final initial=NotificationService.takeInitialTap();if(initial!=null)handleNotificationTap(initial);});refresh();loadChatMembers();loadNotifications();poll=Timer.periodic(const Duration(seconds:5),(_){if(!(section=='messages'&&chatFocusNode.hasFocus))refresh(silent:true);loadNotifications();});}
   @override void dispose(){poll?.cancel();topNotificationTimer?.cancel();notificationTapSub?.cancel();chatController.dispose();chatFocusNode.dispose();adminChatScrollController.dispose();super.dispose();}
@@ -731,13 +733,21 @@ class _AdminHomeState extends State<AdminHome> {
       context:context,
       builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Padding(
         padding:const EdgeInsets.symmetric(vertical:18,horizontal:12),
-        child:Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:choices.map((emoji)=>InkWell(
-          onTap:()=>Navigator.pop(ctx,emoji),
-          child:Padding(padding:const EdgeInsets.all(7),child:Text(emoji,style:const TextStyle(fontSize:29))),
-        )).toList()),
+        child:Column(mainAxisSize:MainAxisSize.min,children:[
+          if((message['text']??'').toString().trim().isNotEmpty)ListTile(leading:const Icon(Icons.copy_rounded),title:const Text('نسخ الرسالة'),onTap:()=>Navigator.pop(ctx,'__copy__')),
+          Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:choices.map((emoji)=>InkWell(
+            onTap:()=>Navigator.pop(ctx,emoji),
+            child:Padding(padding:const EdgeInsets.all(7),child:Text(emoji,style:const TextStyle(fontSize:29))),
+          )).toList()),
+        ]),
       ))),
     );
     if(selected==null)return;
+    if(selected=='__copy__'){
+      await Clipboard.setData(ClipboardData(text:(message['text']??'').toString()));
+      note('تم نسخ الرسالة');
+      return;
+    }
     try{
       final reactions=Map<String,dynamic>.from(message['reactions'] is Map?message['reactions'] as Map:{});
       if(reactions[user.uid]==selected){reactions.remove(user.uid);}else{reactions[user.uid]=selected;}
@@ -769,7 +779,12 @@ class _AdminHomeState extends State<AdminHome> {
     Widget? profile;
     if(member!=null){final imgs=List<String>.from(member['images']??[]);Widget avatar=const CircleAvatar(child:Icon(Icons.spa));if(imgs.isNotEmpty){try{avatar=ClipRRect(borderRadius:BorderRadius.circular(9),child:appImage(imgs.first,width:52,height:52,fit:BoxFit.cover));}catch(_){}}final age=(member['age']??m['memberAge']??'-').toString();final location=memberLocationLabel(member).isNotEmpty?memberLocationLabel(member):(m['memberAddress']??'-').toString();profile=GlassPanel(radius:13,child:Padding(padding:const EdgeInsets.all(7),child:Row(children:[avatar,const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??m['memberName']??'ملف العضو'}',style:const TextStyle(fontWeight:FontWeight.bold)),Text('العمر: $age',style:const TextStyle(fontSize:11)),Text('الموقع: $location',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11))])),const Icon(Icons.badge_outlined,color:rose,size:19)])));}
     final tint=mine?const Color(0xFFE9D8B5):const Color(0xFFE8E0D5);
-    final Widget messageContent=Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[profile!=null?InkWell(onTap:()=>openSharedMember(member!),child:profile!):bookingCard??Text('${m['text']??'تعذر العثور على ملف العضو'}',style:const TextStyle(height:1.35,fontSize:14)),_messageReactionSummary(m)]);
+    final audioPath=(m['audioPath']??'').toString();
+    final Widget messageContent=Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+      if(m['type']=='audio'&&audioPath.isNotEmpty)Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text((m['audioName']??'بصمة صوتية').toString(),style:const TextStyle(fontWeight:FontWeight.w700)),const SizedBox(height:5),MemberVoicePlayer(url:audioPath)])
+      else profile!=null?InkWell(onTap:()=>openSharedMember(member!),child:profile!):bookingCard??Text('${m['text']??'تعذر العثور على ملف العضو'}',style:const TextStyle(height:1.35,fontSize:14)),
+      _messageReactionSummary(m)
+    ]);
     return GestureDetector(onLongPress:()=>_showMessageReactions(m),child:Align(alignment:mine?Alignment.centerLeft:Alignment.centerRight,child:Container(
       constraints:const BoxConstraints(maxWidth:310),margin:const EdgeInsets.symmetric(vertical:3),padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),
       decoration:BoxDecoration(color:tint,borderRadius:BorderRadius.circular(15)),
@@ -802,6 +817,54 @@ class _AdminHomeState extends State<AdminHome> {
       if(mounted){setState(()=>rows.removeWhere((m)=>m['_localId']==localId));if(chatController.text.isEmpty)chatController.text=value;note('تعذر إرسال الرد: $e');}
     }
   }
+  Future<void> setChatArchived(String customerId,bool archived)async{
+    try{
+      await FirebaseFirestore.instance.collection('profiles').doc(customerId).set({'chatArchived':archived,'chatArchivedAt':archived?FieldValue.serverTimestamp():FieldValue.delete()},SetOptions(merge:true));
+      final i=customerProfiles.indexWhere((p)=>p['id']?.toString()==customerId);
+      if(i>=0)customerProfiles[i]={...customerProfiles[i],'chatArchived':archived};
+      if(mounted)setState((){});
+      note(archived?'تمت أرشفة الدردشة':'تمت إعادة الدردشة إلى القائمة');
+    }catch(e){note('تعذر تحديث الأرشيف: $e');}
+  }
+  Future<void> uploadAdminVoiceFiles()async{
+    final picked=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:MemberAudioStorage.extensions.toList(),allowMultiple:true,withData:true);
+    if(picked==null||picked.files.isEmpty)return;
+    setState(()=>voiceLibraryBusy=true);
+    var uploaded=0;
+    try{
+      for(final file in picked.files){
+        if(file.size<=0||file.size>MemberAudioStorage.maxBytes){note('تم تخطي ${file.name}: الحجم يجب ألا يتجاوز 10 ميغابايت');continue;}
+        final id=FirebaseFirestore.instance.collection('admin_voice_library').doc().id;
+        final result=await MemberAudioStorage.upload(file,'admin_library_$id');
+        await SharedStore.save('admin_voice_library',{'id':id,'name':file.name,'path':result['path'],'extension':file.extension??'','createdAt':DateTime.now().toIso8601String()});
+        uploaded++;
+      }
+      note('تم رفع $uploaded بصمة صوتية إلى المكتبة');
+    }catch(e){note('تعذر رفع البصمات الصوتية: $e');}
+    finally{if(mounted)setState(()=>voiceLibraryBusy=false);}
+  }
+  Future<void> sendLibraryVoice(Map<String,dynamic> voice)async{
+    final customerId=selectedConversationId;
+    if(customerId==null){note('اختر محادثة العميل أولاً');return;}
+    final path=(voice['path']??'').toString();
+    if(path.isEmpty){note('مسار الملف الصوتي غير متوفر');return;}
+    try{
+      await SharedStore.save('messages',{'conversationId':customerId,'senderId':FirebaseAuth.instance.currentUser?.uid,'sender':'الإدارة','type':'audio','audioPath':path,'audioName':voice['name']??'بصمة صوتية','text':'بصمة صوتية: ${voice['name']??''}','createdAt':DateTime.now().toIso8601String()});
+      await SharedStore.save('notifications',{'target':'customer','customerId':customerId,'conversationId':customerId,'type':'message','title':'الشيخة','senderName':'الشيخة','body':'تم إرسال بصمة صوتية','createdAt':DateTime.now().toIso8601String(),'read':false});
+      await refresh(silent:true);
+      note('تم إرسال البصمة الصوتية');
+    }catch(e){note('تعذر إرسال البصمة الصوتية: $e');}
+  }
+  Future<void> showAdminVoiceLibrary()async{
+    var voices=<Map<String,dynamic>>[];
+    try{voices=await SharedStore.list('admin_voice_library');}catch(e){note('تعذر تحميل مكتبة البصمات: $e');return;}
+    if(!mounted)return;
+    await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Padding(padding:const EdgeInsets.all(14),child:Column(mainAxisSize:MainAxisSize.min,children:[
+      Row(children:[const Expanded(child:Text('مكتبة البصمات الصوتية',style:TextStyle(fontSize:18,fontWeight:FontWeight.w800))),IconButton(onPressed:voiceLibraryBusy?null:uploadAdminVoiceFiles,icon:voiceLibraryBusy?const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.add_circle_outline),tooltip:'رفع أصوات متعددة')]),
+      if(voices.isEmpty)const Padding(padding:EdgeInsets.all(22),child:Text('لا توجد بصمات محفوظة. ارفع ملفات صوتية لإضافتها إلى المكتبة.'))
+      else Flexible(child:ListView.separated(shrinkWrap:true,itemCount:voices.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(context,index){final voice=voices[index];return ListTile(leading:const Icon(Icons.graphic_eq_rounded,color:gold),title:Text((voice['name']??'بصمة صوتية').toString(),maxLines:1,overflow:TextOverflow.ellipsis),subtitle:const Text('اضغط للإرسال إلى المحادثة الحالية'),trailing:IconButton(tooltip:'حذف من المكتبة',icon:const Icon(Icons.delete_outline,color:rose),onPressed:()async{final ok=await showDialog<bool>(context:context,builder:(d)=>AlertDialog(title:const Text('حذف البصمة؟'),content:const Text('سيتم حذفها من المكتبة والتخزين.'),actions:[TextButton(onPressed:()=>Navigator.pop(d,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(d,true),child:const Text('حذف'))]));if(ok==true){try{await MemberAudioStorage.delete(voice['path']?.toString());await SharedStore.delete('admin_voice_library',voice['id'].toString());Navigator.pop(ctx);showAdminVoiceLibrary();}catch(e){note('تعذر حذف البصمة: $e');}}},onTap:(){Navigator.pop(ctx);sendLibraryVoice(voice);});}))
+    ])))));
+  }
   Future<void> createBookingFromChat() async {
     final previous=section;
     setState(()=>section='bookings');
@@ -820,8 +883,14 @@ class _AdminHomeState extends State<AdminHome> {
       final grouped=<String,List<Map<String,dynamic>>>{};
       for(final message in rows){final id=message['conversationId']?.toString()??'';if(id.isEmpty)continue;(grouped[id]??=<Map<String,dynamic>>[]).add(message);}
       final ids=grouped.keys.toList()..sort((x,y){final xm=grouped[x]!..sort((p,q)=>(p['createdAt']?.toString()??'').compareTo(q['createdAt']?.toString()??''));final ym=grouped[y]!..sort((p,q)=>(p['createdAt']?.toString()??'').compareTo(q['createdAt']?.toString()??''));return (ym.last['createdAt']?.toString()??'').compareTo(xm.last['createdAt']?.toString()??'');});
-      if(ids.isEmpty)return const Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.forum_outlined,size:52,color:rose),SizedBox(height:12),Text('لا توجد محادثات بعد'),Text('ستظهر محادثات العملاء هنا عند وصول أول رسالة',style:TextStyle(color:Colors.black54))]));
-      return ListView.separated(
+      ids.removeWhere((id){final profile=customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{});return (profile['chatArchived']==true)!=showArchivedChats;});
+      return Column(children:[
+        Padding(padding:const EdgeInsets.fromLTRB(12,8,12,4),child:Row(children:[
+          Expanded(child:Text(showArchivedChats?'المحادثات المؤرشفة':'المحادثات',style:const TextStyle(fontSize:18,fontWeight:FontWeight.w800))),
+          TextButton.icon(onPressed:()=>setState(()=>showArchivedChats=!showArchivedChats),icon:Icon(showArchivedChats?Icons.inbox_outlined:Icons.archive_outlined),label:Text(showArchivedChats?'الرئيسية':'الأرشيف'))
+        ])),
+        if(ids.isEmpty)const Expanded(child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[Icon(Icons.forum_outlined,size:52,color:rose),SizedBox(height:12),Text('لا توجد محادثات في هذا القسم'),Text('اضغط مطولاً على محادثة لأرشفتها أو استعادتها',style:TextStyle(color:Colors.black54))])))
+        else Expanded(child:ListView.separated(
         padding:const EdgeInsets.all(12),itemCount:ids.length,separatorBuilder:(_,__)=>const Divider(height:1,indent:72),
         itemBuilder:(context,index){
           final id=ids[index];final thread=grouped[id]!..sort((x,y)=>(x['createdAt']?.toString()??'').compareTo(y['createdAt']?.toString()??''));final latest=thread.last;
@@ -837,11 +906,11 @@ class _AdminHomeState extends State<AdminHome> {
               Text(chatTime(latest['createdAt']),style:const TextStyle(fontSize:11,color:Colors.black54)),
               if(unread>0)Padding(padding:const EdgeInsets.only(top:5),child:CircleAvatar(radius:10,backgroundColor:rose,child:Text('$unread',style:const TextStyle(color:Colors.white,fontSize:10,fontWeight:FontWeight.bold))))
             ]),
-            onLongPress:()=>showModalBottomSheet<void>(context:context,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Wrap(children:[ListTile(leading:const Icon(Icons.label,color:teal),title:const Text('تصنيف المحادثة'),onTap:(){Navigator.pop(ctx);showChatCategoryMenu(id);}),ListTile(leading:const Icon(Icons.delete_forever,color:rose),title:const Text('حذف المحادثة بالكامل'),onTap:(){Navigator.pop(ctx);deleteChatConversation(id);})])))),
+            onLongPress:()=>showModalBottomSheet<void>(context:context,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Wrap(children:[ListTile(leading:Icon(showArchivedChats?Icons.unarchive_rounded:Icons.archive_outlined,color:teal),title:Text(showArchivedChats?'إلغاء الأرشفة':'أرشفة الدردشة'),onTap:(){Navigator.pop(ctx);setChatArchived(id,!showArchivedChats);}),ListTile(leading:const Icon(Icons.label,color:teal),title:const Text('تصنيف المحادثة'),onTap:(){Navigator.pop(ctx);showChatCategoryMenu(id);}),ListTile(leading:const Icon(Icons.delete_forever,color:rose),title:const Text('حذف المحادثة بالكامل'),onTap:(){Navigator.pop(ctx);deleteChatConversation(id);})])))),
             onTap:(){setState((){selectedConversationId=id;showChatConversation=true;});markConversationRead(id);}
           );
         }
-      );
+      )));
     }
     final id=selectedConversationId;if(id==null)return const Center(child:Text('لم يتم اختيار محادثة'));
     final messages=rows.where((m)=>m['conversationId']?.toString()==id).toList()..sort((x,y)=>(x['createdAt']?.toString()??'').compareTo(y['createdAt']?.toString()??''));
@@ -857,6 +926,7 @@ class _AdminHomeState extends State<AdminHome> {
       SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(10,6,10,10),child:GlassPanel(radius:24,child:Row(children:[
         IconButton(tooltip:'تسجيل حجز للعميل',onPressed:createBookingFromChat,icon:Icon(Icons.event_available_rounded,color:Theme.of(context).colorScheme.primary)),
         IconButton(tooltip:'إرسال ملف عضو',onPressed:shareMemberProfile,icon:Icon(Icons.person_add_alt_1_rounded,color:Theme.of(context).colorScheme.primary)),
+        IconButton(tooltip:'البصمات الصوتية',onPressed:showAdminVoiceLibrary,icon:Icon(Icons.graphic_eq_rounded,color:Theme.of(context).colorScheme.primary)),
         Expanded(child:TextField(controller:chatController,focusNode:chatFocusNode,minLines:1,maxLines:4,scrollPadding:const EdgeInsets.only(bottom:180),decoration:const InputDecoration(hintText:'اكتب رد الإدارة...',border:InputBorder.none,contentPadding:EdgeInsets.symmetric(horizontal:8,vertical:12)),onTap:(){WidgetsBinding.instance.addPostFrameCallback((_){if(adminChatScrollController.hasClients)adminChatScrollController.jumpTo(0);});},onSubmitted:(_)=>sendAdminMessage())),
         IconButton(onPressed:sendAdminMessage,tooltip:'إرسال',icon:Icon(Icons.send_rounded,color:Theme.of(context).colorScheme.primary))
       ]))))
