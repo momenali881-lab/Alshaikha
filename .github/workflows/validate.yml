@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, notifications-bookings-polish, feature/app-update-member-price-notifications, fix/member-prices-newest-first-2026-12-02]
+    branches: [main, notifications-bookings-polish, feature/app-update-member-price-notifications, fix/member-prices-newest-first-2026-12-02, feature/admin-chat-archive-audio-library-2026-12-04]
 
 jobs:
   flutter:
