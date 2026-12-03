@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -665,24 +667,52 @@ class _AdminHomeState extends State<AdminHome> {
       'سعر الساعة: ${formatIqdPrice(member['hourlyPrice'])} د.ع',
       'سعر الليلة: ${formatIqdPrice(member['nightlyPrice'])} د.ع',
       if ((member['description'] ?? '').toString().trim().isNotEmpty) 'نبذة: ${member['description']}',
-    ].join('\n');
+    ].join('\\n');
+    Directory? shareDirectory;
     try {
       final files = <XFile>[];
+      shareDirectory = await Directory.systemTemp.createTemp('alshaikha_member_share_');
       for (var i = 0; i < images.length; i++) {
         final uri = Uri.tryParse(images[i]);
         if (uri == null || !uri.hasScheme) throw Exception('رابط الصورة رقم ${i + 1} غير صالح');
         final response = await http.get(uri).timeout(const Duration(seconds: 30));
         if (response.statusCode != 200 || response.bodyBytes.isEmpty) throw Exception('تعذر تحميل الصورة رقم ${i + 1}');
-        final path = uri.path.toLowerCase();
-        final extension = path.endsWith('.png') ? 'png' : path.endsWith('.webp') ? 'webp' : path.endsWith('.heic') ? 'heic' : 'jpg';
-        final mime = extension == 'png' ? 'image/png' : extension == 'webp' ? 'image/webp' : extension == 'heic' ? 'image/heic' : 'image/jpeg';
-        files.add(XFile.fromData(response.bodyBytes, name: 'alshaikha_member_${i + 1}.$extension', mimeType: mime));
+        // Decode and re-encode every source as a real JPEG. This avoids incorrect
+        // extensions/MIME types from storage URLs and WhatsApp's "not an image" error.
+        final decoded = img.decodeImage(response.bodyBytes);
+        if (decoded == null) throw Exception('الملف رقم ${i + 1} ليس صورة صالحة');
+        final jpegBytes = img.encodeJpg(decoded, quality: 92);
+        final file = File('${shareDirectory.path}/alshaikha_member_${i + 1}.jpg');
+        await file.writeAsBytes(jpegBytes, flush: true);
+        files.add(XFile(file.path, mimeType: 'image/jpeg'));
       }
-      // Share the images together without a caption so WhatsApp groups them as one album.
+      // Send all actual JPEG files together as one album.
       await Share.shareXFiles(files, subject: 'صور ملف $name - مركز الشيخة');
-      // Send the profile details separately once, rather than attaching the same caption to every image.
-      await Share.share(details, subject: 'تفاصيل ملف $name - مركز الشيخة');
-    } catch (e) { note('تعذرت مشاركة جميع صور العضو: $e'); }
+      if (!mounted) return;
+      // Ask for a separate text share after the album share sheet has closed.
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('تم تجهيز صور العضو'),
+            content: const Text('اضغط «إرسال الوصف» لإرسال بيانات العضو برسالة واحدة بعد الصور.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('لاحقاً')),
+              FilledButton(
+                onPressed: () async {
+                  Navigator.pop(dialogContext);
+                  await Share.share(details, subject: 'تفاصيل ملف $name - مركز الشيخة');
+                },
+                child: const Text('إرسال الوصف'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (e) {
+      note('تعذرت مشاركة صور العضو: $e');
+    }
   }
   Future<void> shareMemberProfile() async {
     chatMembers=await SharedStore.list('members');
