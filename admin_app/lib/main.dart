@@ -811,7 +811,7 @@ class _AdminHomeState extends State<AdminHome> {
       decoration:BoxDecoration(color:tint,borderRadius:BorderRadius.circular(15)),
       child:(profile!=null||bookingCard!=null)
         ?Column(crossAxisAlignment:CrossAxisAlignment.end,mainAxisSize:MainAxisSize.min,children:[messageContent,const SizedBox(height:3),Text(time,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))])
-        :Row(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.end,children:[Flexible(child:messageContent),const SizedBox(width:7),Text(time,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))]),
+        :Row(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.end,children:[Flexible(child:messageContent),const SizedBox(width:7),Text(time,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor)),if(mine)Icon(m['readAt']!=null?Icons.done_all_rounded:m['deliveryStatus']=='delivered'?Icons.done_all_rounded:Icons.done_rounded,size:13,color:m['readAt']!=null?const Color(0xFF1687E8):Theme.of(context).hintColor)]),
     )));
   }
   Future<void> sendAdminMessage() async {
@@ -822,7 +822,7 @@ class _AdminHomeState extends State<AdminHome> {
     if(customerId==null){note('لا توجد محادثة عميل للرد عليها بعد');return;}
     final now=DateTime.now();
     final localId='local_${now.microsecondsSinceEpoch}';
-    final optimistic=<String,dynamic>{'id':localId,'_localId':localId,'conversationId':customerId,'senderId':user.uid,'sender':'الإدارة','type':'text','text':value,'createdAt':now.toIso8601String(),'pending':true};
+    final optimistic=<String,dynamic>{'id':localId,'_localId':localId,'conversationId':customerId,'senderId':user.uid,'sender':'الإدارة','type':'text','text':value,'deliveryStatus':'sent','createdAt':now.toIso8601String(),'pending':true};
     chatController.clear();
     setState(()=>rows.add(optimistic));
     WidgetsBinding.instance.addPostFrameCallback((_){if(adminChatScrollController.hasClients)adminChatScrollController.animateTo(0,duration:const Duration(milliseconds:180),curve:Curves.easeOut);});
@@ -871,7 +871,7 @@ class _AdminHomeState extends State<AdminHome> {
     final path=(voice['path']??'').toString();
     if(path.isEmpty){note('مسار الملف الصوتي غير متوفر');return;}
     try{
-      await SharedStore.save('messages',{'conversationId':customerId,'senderId':FirebaseAuth.instance.currentUser?.uid,'sender':'الإدارة','type':'audio','audioPath':path,'audioName':voice['name']??'بصمة صوتية','text':'بصمة صوتية: ${voice['name']??''}','createdAt':DateTime.now().toIso8601String()});
+      await SharedStore.save('messages',{'conversationId':customerId,'senderId':FirebaseAuth.instance.currentUser?.uid,'sender':'الإدارة','type':'audio','deliveryStatus':'sent','audioPath':path,'audioName':voice['name']??'بصمة صوتية','text':'بصمة صوتية: ${voice['name']??''}','createdAt':DateTime.now().toIso8601String()});
       await SharedStore.save('notifications',{'target':'customer','customerId':customerId,'conversationId':customerId,'type':'message','title':'الشيخة','senderName':'الشيخة','body':'تم إرسال بصمة صوتية','createdAt':DateTime.now().toIso8601String(),'read':false});
       await refresh(silent:true);
       note('تم إرسال البصمة الصوتية');
