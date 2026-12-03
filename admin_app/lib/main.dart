@@ -692,7 +692,21 @@ class _AdminHomeState extends State<AdminHome> {
     await refresh(silent:true);note('تم إرسال ملف العضو للعميل');
   }
   Map<String,dynamic>? findChatMember(dynamic id){for(final member in chatMembers){if(member['id']==id)return member;}return null;}
-  void openSharedMember(Map<String,dynamic> member){showDialog(context:context,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:Text('${member['name']??'ملف العضو'}'),content:SizedBox(width:360,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[if((member['images'] as List? ?? []).isNotEmpty)ClipRRect(borderRadius:BorderRadius.circular(14),child:appImage((member['images'] as List).first,height:180,fit:BoxFit.cover)),ListTile(title:const Text('العمر'),subtitle:Text('${member['age']??'-'}')),ListTile(title:const Text('سعر الساعة'),subtitle:Text('${formatIqdPrice(member['hourlyPrice'])} د.ع')),ListTile(title:const Text('سعر الليلة'),subtitle:Text('${formatIqdPrice(member['nightlyPrice'])} د.ع')),if((member['description']??'').toString().isNotEmpty)Text('${member['description']}')]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))])));}
+  void openSharedMember(Map<String,dynamic> member){
+    final images = List<String>.from(member['images'] ?? []);
+    showDialog(context:context,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(
+      title:Text('${member['name']??'ملف العضو'}'),
+      content:SizedBox(width:360,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        if(images.isNotEmpty)SizedBox(height:190,child:PageView(children:images.map((url)=>ClipRRect(borderRadius:BorderRadius.circular(14),child:appImage(url,fit:BoxFit.cover))).toList())),
+        ListTile(title:const Text('العمر'),subtitle:Text('${member['age']??'-'}')),
+        ListTile(title:const Text('الموقع'),subtitle:Text(memberLocationLabel(member).isEmpty?'-':memberLocationLabel(member))),
+        ListTile(title:const Text('سعر الساعة'),subtitle:Text('${formatIqdPrice(member['hourlyPrice'])} د.ع')),
+        ListTile(title:const Text('سعر الليلة'),subtitle:Text('${formatIqdPrice(member['nightlyPrice'])} د.ع')),
+        if((member['description']??'').toString().isNotEmpty)Text('${member['description']}'),
+      ]))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]
+    )));
+  }
   Future<void> _showMessageReactions(Map<String,dynamic> message) async {
     final messageId=(message['id']??'').toString();
     final user=FirebaseAuth.instance.currentUser;
