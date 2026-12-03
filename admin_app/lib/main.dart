@@ -11,6 +11,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:cross_file/cross_file.dart';
+import 'package:http/http.dart' as http;
+import 'package:share_plus/share_plus.dart';
 import 'shared_store.dart';
 import 'image_utils.dart';
 import 'get_pronto_uploader.dart';
@@ -77,6 +80,15 @@ DateTime? memberAddedAt(Map<String, dynamic> member) {
   final value = member['createdAt'] ?? member['created_at'];
   if (value is Timestamp) return value.toDate();
   return DateTime.tryParse(value?.toString() ?? '');
+}
+
+String memberLocationLabel(Map<String, dynamic> member) {
+  final address = (member['address'] ?? '').toString().trim();
+  if (address.isNotEmpty) return address;
+  return [member['province'], member['area'] ?? member['district'], member['landmark']]
+      .where((value) => value != null && value.toString().trim().isNotEmpty)
+      .map((value) => value.toString().trim())
+      .join('، ');
 }
 
 int compareMembersNewestFirst(
