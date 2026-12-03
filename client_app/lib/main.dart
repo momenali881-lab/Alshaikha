@@ -457,10 +457,32 @@ Future<void> openNotifications()async{
   }
  }
 
+ Future<void> updateClientMessageReceipts(List<Map<String,dynamic>> incoming) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return;
+  for (final message in incoming) {
+   if (message['sender'] == 'عميل') continue;
+   final id = (message['id'] ?? '').toString();
+   if (id.isEmpty || id.startsWith('local_')) continue;
+   final updates = <String,dynamic>{};
+   if (message['deliveryStatus'] != 'delivered' && message['readAt'] == null) {
+    updates['deliveryStatus'] = 'delivered';
+    updates['deliveredAt'] = FieldValue.serverTimestamp();
+    message['deliveryStatus'] = 'delivered';
+   }
+   if (tab == 1 && message['readAt'] == null) {
+    updates['readAt'] = FieldValue.serverTimestamp();
+    message['readAt'] = DateTime.now().toIso8601String();
+   }
+   if (updates.isNotEmpty) {
+    try { await FirebaseFirestore.instance.collection('messages').doc(id).set(updates, SetOptions(merge:true)); } catch (_) {}
+   }
+  }
+ }
  Future<void> load({bool silent=false})async{
   if(!silent&&mounted)setState(()=>busy=true);
   try{final r=await Future.wait([SharedStore.list('members'),SharedStore.list('sessions'),SharedStore.list('banners'),SharedStore.list('bookings'),SharedStore.list('favorites'),SharedStore.list('messages'),SharedStore.list('notifications'),SharedStore.list('announcements')]);
-   final incoming=<Map<String,dynamic>>[];final latestNotifications=r[6].where((n)=>n['target']=='customer'||n['target']=='all').toList();for(final item in latestNotifications){final id=(item['id']??'').toString();if(id.isEmpty)continue;if(!_notificationsInitialized){_seenNotificationIds.add(id);}else if(_seenNotificationIds.add(id)){incoming.add(item);}}_notificationsInitialized=true;if(mounted){setState((){members=(List<Map<String,dynamic>>.from(r[0])..sort(compareMembersNewestFirst));sessions=r[1];banners=r[2].where((b)=>b['active']!=false).take(7).toList();bookings=r[3];favorites=r[4];messages=(r[5].where((m)=>m['conversationId']==conversationId).toList()..sort((a,b)=>'${a['createdAt']??''}'.compareTo('${b['createdAt']??''}')));notifications=latestNotifications..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));announcements=r[7]..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));});}
+   final incoming=<Map<String,dynamic>>[];await updateClientMessageReceipts(r[5].where((m)=>m['conversationId']==conversationId).toList());final latestNotifications=r[6].where((n)=>n['target']=='customer'||n['target']=='all').toList();for(final item in latestNotifications){final id=(item['id']??'').toString();if(id.isEmpty)continue;if(!_notificationsInitialized){_seenNotificationIds.add(id);}else if(_seenNotificationIds.add(id)){incoming.add(item);}}_notificationsInitialized=true;if(mounted){setState((){members=(List<Map<String,dynamic>>.from(r[0])..sort(compareMembersNewestFirst));sessions=r[1];banners=r[2].where((b)=>b['active']!=false).take(7).toList();bookings=r[3];favorites=r[4];messages=(r[5].where((m)=>m['conversationId']==conversationId).toList()..sort((a,b)=>'${a['createdAt']??''}'.compareTo('${b['createdAt']??''}')));notifications=latestNotifications..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));announcements=r[7]..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));});}
   }catch(e){if(!silent&&mounted)note('تعذر تحميل البيانات المشتركة: $e');}finally{if(mounted)setState(()=>busy=false);}
  }
  bool isFav(Map<String,dynamic> m)=>favorites.any((f)=>f['memberId']==m['id']);
