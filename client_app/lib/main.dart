@@ -50,6 +50,48 @@ Future<void> setClientThemeMode(ThemeMode mode) async {
 }
 
 const rose=Color(0xFFC49A55), plum=Color(0xFF59452F), cream=Color(0xFFF7F2E9), teal=Color(0xFF9C835D), gold=Color(0xFFD8B878);
+
+String formatIqdPrice(dynamic value) {
+  final raw = (value ?? 0).toString().trim();
+  final parsed = num.tryParse(raw.replaceAll(',', ''));
+  if (parsed == null) return raw.isEmpty ? '0' : raw;
+  final digits = parsed.round().abs().toString();
+  final formatted = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) formatted.write(',');
+    formatted.write(digits[i]);
+  }
+  return parsed < 0 ? '-$formatted' : formatted.toString();
+}
+
+num parseIqdPrice(dynamic value) =>
+    num.tryParse((value ?? 0).toString().replaceAll(',', '').trim()) ?? 0;
+
+DateTime? memberAddedAt(Map<String, dynamic> member) {
+  final value = member['createdAt'] ?? member['created_at'];
+  if (value is Timestamp) return value.toDate();
+  return DateTime.tryParse(value?.toString() ?? '');
+}
+
+int compareMembersNewestFirst(
+  Map<String, dynamic> a,
+  Map<String, dynamic> b,
+) {
+  final aDate = memberAddedAt(a);
+  final bDate = memberAddedAt(b);
+  if (aDate == null && bDate != null) return 1;
+  if (aDate != null && bDate == null) return -1;
+  if (aDate != null && bDate != null) {
+    final dateOrder = bDate.compareTo(aDate);
+    if (dateOrder != 0) return dateOrder;
+  }
+  final nameOrder = (a['name'] ?? '').toString().toLowerCase().compareTo(
+        (b['name'] ?? '').toString().toLowerCase(),
+      );
+  if (nameOrder != 0) return nameOrder;
+  return (a['id'] ?? '').toString().compareTo((b['id'] ?? '').toString());
+}
+
 class SheikhaClientApp extends StatelessWidget {
  const SheikhaClientApp({super.key});
  @override Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
@@ -233,12 +275,12 @@ class LoginWaveClipper extends CustomClipper<Path>{
 }
 
 class ClientHome extends StatefulWidget { const ClientHome({super.key}); @override State<ClientHome> createState()=>_ClientHomeState(); }
-class _ClientHomeState extends State<ClientHome>{
+class _ClientHomeState extends State<ClientHome> with WidgetsBindingObserver{
  int tab=0;bool busy=true;bool sendingMessage=false;double headerOpacity=1;DateTime? _lastBackPressedAt;final GlobalKey _homeNavGuideKey=GlobalKey();final GlobalKey _chatNavGuideKey=GlobalKey();final GlobalKey _sessionsNavGuideKey=GlobalKey();final GlobalKey _moreNavGuideKey=GlobalKey();final GlobalKey _searchGuideKey=GlobalKey();final GlobalKey _favoritesGuideKey=GlobalKey();final GlobalKey _notificationsGuideKey=GlobalKey();final GlobalKey _themeGuideKey=GlobalKey();final GlobalKey _chatHeaderGuideKey=GlobalKey();final GlobalKey _bookingsGuideKey=GlobalKey();final GlobalKey _accountGuideKey=GlobalKey();String search='';String memberSort='recommended';bool compactMembers=false;bool onlyWithPlace=false;String availabilityFilter='all';String priceFilter='all';String get conversationId => FirebaseAuth.instance.currentUser?.uid ?? 'signed-out';
  List<Map<String,dynamic>> members=[],sessions=[],banners=[],bookings=[],favorites=[],messages=[],notifications=[],announcements=[];String? selectedBookingId;StreamSubscription<Map<String,dynamic>>? notificationTapSub;final Set<String> _seenNotificationIds=<String>{};bool _notificationsInitialized=false;
- final searchCtrl=TextEditingController();final messageCtrl=TextEditingController();final FocusNode chatFocusNode=FocusNode();final ScrollController clientChatScrollController=ScrollController();Timer? poll;Timer? bannerAuto;Timer? topNotificationTimer;final PageController bannerPager=PageController(viewportFraction:.985);int bannerIndex=0;
- @override void initState(){super.initState();WidgetsBinding.instance.addPostFrameCallback((_) async {await _showFirstUseGuide();await _checkRequiredUpdate();});notificationTapSub=NotificationService.taps.listen((data)=>handleNotificationTap(data));WidgetsBinding.instance.addPostFrameCallback((_){final initial=NotificationService.takeInitialTap();if(initial!=null)handleNotificationTap(initial);});_trackActivity('app_open');load();poll=Timer.periodic(const Duration(seconds:5),(_){if(!(tab==1&&chatFocusNode.hasFocus))load(silent:true);});bannerAuto=Timer.periodic(const Duration(seconds:10),(_){if(!mounted||banners.length<2||!bannerPager.hasClients)return;final next=(bannerIndex+1)%banners.length;bannerPager.animateToPage(next,duration:const Duration(milliseconds:550),curve:Curves.easeInOutCubic);});}
- @override void dispose(){poll?.cancel();bannerAuto?.cancel();topNotificationTimer?.cancel();notificationTapSub?.cancel();bannerPager.dispose();searchCtrl.dispose();messageCtrl.dispose();chatFocusNode.dispose();clientChatScrollController.dispose();super.dispose();}
+ final searchCtrl=TextEditingController();final messageCtrl=TextEditingController();final FocusNode chatFocusNode=FocusNode();final ScrollController clientChatScrollController=ScrollController();Timer? presenceHeartbeat;Timer? poll;Timer? bannerAuto;Timer? topNotificationTimer;final PageController bannerPager=PageController(viewportFraction:.985);int bannerIndex=0;
+ @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);presenceHeartbeat=Timer.periodic(const Duration(seconds:30),(_){if(mounted&&WidgetsBinding.instance.lifecycleState==AppLifecycleState.resumed)_trackActivity('heartbeat');});WidgetsBinding.instance.addPostFrameCallback((_) async {await _showFirstUseGuide();await _checkRequiredUpdate();});notificationTapSub=NotificationService.taps.listen((data)=>handleNotificationTap(data));WidgetsBinding.instance.addPostFrameCallback((_){final initial=NotificationService.takeInitialTap();if(initial!=null)handleNotificationTap(initial);});_trackActivity('app_open');load();poll=Timer.periodic(const Duration(seconds:5),(_){if(!(tab==1&&chatFocusNode.hasFocus))load(silent:true);});bannerAuto=Timer.periodic(const Duration(seconds:10),(_){if(!mounted||banners.length<2||!bannerPager.hasClients)return;final next=(bannerIndex+1)%banners.length;bannerPager.animateToPage(next,duration:const Duration(milliseconds:550),curve:Curves.easeInOutCubic);});}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);presenceHeartbeat?.cancel();poll?.cancel();bannerAuto?.cancel();topNotificationTimer?.cancel();notificationTapSub?.cancel();bannerPager.dispose();searchCtrl.dispose();messageCtrl.dispose();chatFocusNode.dispose();clientChatScrollController.dispose();super.dispose();}
  Rect? _guideTargetRect(GlobalKey key){
   final targetContext=key.currentContext;
   if(targetContext==null)return null;
@@ -314,6 +356,23 @@ class _ClientHomeState extends State<ClientHome>{
   topNotificationTimer?.cancel();
   topNotificationTimer=Timer(const Duration(seconds:5),()=>messenger.hideCurrentMaterialBanner());
  }
+ @override
+ void didChangeAppLifecycleState(AppLifecycleState state) {
+  if(state==AppLifecycleState.resumed){_trackActivity('app_open');}
+  else if(state==AppLifecycleState.inactive||state==AppLifecycleState.paused||state==AppLifecycleState.detached){_setPresenceInactive();}
+ }
+ Future<void> _setPresenceInactive() async {
+  try {
+   final user=FirebaseAuth.instance.currentUser;
+   if(user==null)return;
+   final prefs=await SharedPreferences.getInstance();
+   final installationId=prefs.getString('alshaikha_installation_id');
+   if(installationId==null||installationId.isEmpty)return;
+   await FirebaseFirestore.instance.collection('app_devices').doc(installationId).set({
+    'lastUserId':user.uid,'isActive':false,'lastSeen':FieldValue.serverTimestamp(),
+   },SetOptions(merge:true));
+  } catch(e){debugPrint('Presence update failed: $e');}
+ }
  Future<void> _trackActivity(String activity) async {
   try {
    final user=FirebaseAuth.instance.currentUser;
@@ -330,6 +389,7 @@ class _ClientHomeState extends State<ClientHome>{
     'installationId':installationId,
     'lastUserId':user.uid,
     'lastSeen':FieldValue.serverTimestamp(),
+    'isActive':true,
     'lastActivity':activity,
     'platform':'android',
     'appVersion':'1.0.0+1',
@@ -400,7 +460,7 @@ Future<void> openNotifications()async{
  Future<void> load({bool silent=false})async{
   if(!silent&&mounted)setState(()=>busy=true);
   try{final r=await Future.wait([SharedStore.list('members'),SharedStore.list('sessions'),SharedStore.list('banners'),SharedStore.list('bookings'),SharedStore.list('favorites'),SharedStore.list('messages'),SharedStore.list('notifications'),SharedStore.list('announcements')]);
-   final incoming=<Map<String,dynamic>>[];final latestNotifications=r[6].where((n)=>n['target']=='customer'||n['target']=='all').toList();for(final item in latestNotifications){final id=(item['id']??'').toString();if(id.isEmpty)continue;if(!_notificationsInitialized){_seenNotificationIds.add(id);}else if(_seenNotificationIds.add(id)){incoming.add(item);}}_notificationsInitialized=true;if(mounted){setState((){members=r[0];sessions=r[1];banners=r[2].where((b)=>b['active']!=false).take(7).toList();bookings=r[3];favorites=r[4];messages=(r[5].where((m)=>m['conversationId']==conversationId).toList()..sort((a,b)=>'${a['createdAt']??''}'.compareTo('${b['createdAt']??''}')));notifications=latestNotifications..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));announcements=r[7]..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));});}
+   final incoming=<Map<String,dynamic>>[];final latestNotifications=r[6].where((n)=>n['target']=='customer'||n['target']=='all').toList();for(final item in latestNotifications){final id=(item['id']??'').toString();if(id.isEmpty)continue;if(!_notificationsInitialized){_seenNotificationIds.add(id);}else if(_seenNotificationIds.add(id)){incoming.add(item);}}_notificationsInitialized=true;if(mounted){setState((){members=(List<Map<String,dynamic>>.from(r[0])..sort(compareMembersNewestFirst));sessions=r[1];banners=r[2].where((b)=>b['active']!=false).take(7).toList();bookings=r[3];favorites=r[4];messages=(r[5].where((m)=>m['conversationId']==conversationId).toList()..sort((a,b)=>'${a['createdAt']??''}'.compareTo('${b['createdAt']??''}')));notifications=latestNotifications..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));announcements=r[7]..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));});}
   }catch(e){if(!silent&&mounted)note('تعذر تحميل البيانات المشتركة: $e');}finally{if(mounted)setState(()=>busy=false);}
  }
  bool isFav(Map<String,dynamic> m)=>favorites.any((f)=>f['memberId']==m['id']);
@@ -466,6 +526,40 @@ Future<void> openNotifications()async{
   await load(silent:true);note('تم إرسال ملف العضو داخل المحادثة');
  }
   Map<String,dynamic>? findMemberById(dynamic id){for(final member in members){if(member['id'].toString()==id?.toString())return member;}return null;}
+ Future<void> _showMessageReactions(Map<String,dynamic> message) async {
+  final messageId=(message['id']??'').toString();
+  final user=FirebaseAuth.instance.currentUser;
+  if(messageId.isEmpty||messageId.startsWith('local_')||user==null)return;
+  const choices=['👍','❤️','😂','😮','😢','🙏'];
+  final selected=await showModalBottomSheet<String>(
+   context:context,
+   builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Padding(
+    padding:const EdgeInsets.symmetric(vertical:18,horizontal:12),
+    child:Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:choices.map((emoji)=>InkWell(
+     onTap:()=>Navigator.pop(ctx,emoji),
+     child:Padding(padding:const EdgeInsets.all(7),child:Text(emoji,style:const TextStyle(fontSize:29))),
+    )).toList()),
+   ))),
+  );
+  if(selected==null)return;
+  try{
+   final reactions=Map<String,dynamic>.from(message['reactions'] is Map?message['reactions'] as Map:{});
+   if(reactions[user.uid]==selected){reactions.remove(user.uid);}else{reactions[user.uid]=selected;}
+   await FirebaseFirestore.instance.collection('messages').doc(messageId).set({'reactions':reactions},SetOptions(merge:true));
+   await load(silent:true);
+  }catch(e){note('تعذر حفظ التفاعل: $e');}
+ }
+ Widget _messageReactionSummary(Map<String,dynamic> message){
+  final raw=message['reactions'];
+  if(raw is! Map||raw.isEmpty)return const SizedBox.shrink();
+  final counts=<String,int>{};
+  for(final value in raw.values){final emoji=value.toString();counts[emoji]=(counts[emoji]??0)+1;}
+  return Padding(padding:const EdgeInsets.only(top:5),child:Wrap(spacing:5,children:counts.entries.map((entry)=>Container(
+   padding:const EdgeInsets.symmetric(horizontal:7,vertical:2),
+   decoration:BoxDecoration(color:Colors.white.withOpacity(.75),borderRadius:BorderRadius.circular(12)),
+   child:Text('${entry.key} ${entry.value}',style:const TextStyle(fontSize:12)),
+  )).toList()));
+ }
  Widget chatMessage(Map<String,dynamic> msg){
   final mine=msg['sender']=='عميل';
   final member=msg['type']=='memberProfile'?findMemberById(msg['memberId']):null;
@@ -474,7 +568,7 @@ Future<void> openNotifications()async{
   final timeLabel=stamp==null?'':TimeOfDay.fromDateTime(stamp.toLocal()).format(context);
   final textColor=Theme.of(context).colorScheme.onSurface;
   final bubbleColor=mine?const Color(0xFFF0DFB5):const Color(0xFFE9E4DA);
-  return Align(
+  return GestureDetector(onLongPress:()=>_showMessageReactions(msg),child:Align(
    alignment:mine?Alignment.centerRight:Alignment.centerLeft,
    child:Container(
     constraints:const BoxConstraints(maxWidth:290),
@@ -484,7 +578,7 @@ Future<void> openNotifications()async{
     child:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
      if(msg['pending']==true)const Align(alignment:Alignment.centerLeft,child:SizedBox(width:10,height:10,child:CircularProgressIndicator(strokeWidth:1.5))),
      if(member!=null)InkWell(onTap:()=>openMember(member),child:GlassPanel(radius:15,padding:const EdgeInsets.all(8),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      Row(children:[ClipRRect(borderRadius:BorderRadius.circular(11),child:photo(member,size:62)),const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??'عضو الكادر'}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15)),const SizedBox(height:4),Text('${member['hourlyPrice']??0} د.ع / ساعة',style:TextStyle(color:accent,fontWeight:FontWeight.w800)),const SizedBox(height:3),_memberInfoPill(member['available']==false?'غير متاح':'متاح للحجز',member['available']==false?Colors.grey:teal)])),Icon(Icons.open_in_new_rounded,color:accent)]),
+      Row(children:[ClipRRect(borderRadius:BorderRadius.circular(11),child:photo(member,size:62)),const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??'عضو الكادر'}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15)),const SizedBox(height:4),Text('${formatIqdPrice(member['hourlyPrice'])} د.ع / ساعة',style:TextStyle(color:accent,fontWeight:FontWeight.w800)),const SizedBox(height:3),_memberInfoPill(member['available']==false?'غير متاح':'متاح للحجز',member['available']==false?Colors.grey:teal)])),Icon(Icons.open_in_new_rounded,color:accent)]),
       const SizedBox(height:7),Row(children:[Expanded(child:Text(member['hasPlace']==true?'يوجد مكان':'بدون مكان',style:TextStyle(fontSize:11,color:Theme.of(context).hintColor))),TextButton.icon(onPressed:()=>openMember(member),icon:const Icon(Icons.person_search_rounded,size:16),label:const Text('عرض الملف'))])
      ]))),
      if(msg['type']=='bookingCard')bookingMessageCard(msg),
@@ -496,9 +590,10 @@ Future<void> openNotifications()async{
       ]),style:TextStyle(fontSize:15,height:1.4,color:textColor)),
      if((msg['type']=='memberProfile'||msg['type']=='bookingCard')&&timeLabel.isNotEmpty)
       Padding(padding:const EdgeInsets.only(top:3),child:Text(timeLabel,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))),
+     _messageReactionSummary(msg),
     ])
    )
-  );
+  ));
  }
  Widget bookingMessageCard(Map<String,dynamic> msg)=>GlassPanel(radius:16,child:Padding(padding:const EdgeInsets.all(10),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
   const Row(children:[Icon(Icons.event_available,color:teal),SizedBox(width:7),Text('بطاقة حجز',style:TextStyle(fontWeight:FontWeight.bold,color:plum))]),
@@ -534,7 +629,7 @@ Future<void> openNotifications()async{
   const SizedBox(height:12),
   imageGallery(m,height:220),
   const SizedBox(height:12),Text('${m['name']??''}',style:const TextStyle(fontSize:21,fontWeight:FontWeight.bold)),
-  Text('العمر: ${m['age']??'-'}  •  الساعة: ${m['hourlyPrice']??0} د.ع'),
+  Text('العمر: ${m['age']??'-'}  •  الساعة: ${formatIqdPrice(m['hourlyPrice'])} د.ع'),
   if((m['description']??'').toString().isNotEmpty)Padding(padding:const EdgeInsets.only(top:8),child:Text('${m['description']}')),
   const SizedBox(height:14),Row(children:[Expanded(child:OutlinedButton.icon(onPressed:(){Navigator.pop(c);openMember(m);},icon:const Icon(Icons.person),label:const Text('الملف الكامل'))),const SizedBox(width:8),Expanded(child:FilledButton.icon(onPressed:(){Navigator.pop(c);book(m);},icon:const Icon(Icons.calendar_month),label:const Text('احجز الآن')))])
  ])))));}
@@ -565,9 +660,9 @@ Future<void> openNotifications()async{
    const SizedBox(height:14),
    GlassPanel(padding:const EdgeInsets.all(14),radius:22,child:Column(children:[
     Row(children:[
-     Expanded(child:_memberInfoTile(Icons.payments_outlined,'سعر الساعة','${m['hourlyPrice']??0} د.ع')),
+     Expanded(child:_memberInfoTile(Icons.payments_outlined,'سعر الساعة','${formatIqdPrice(m['hourlyPrice'])} د.ع')),
      const SizedBox(width:8),
-     Expanded(child:_memberInfoTile(Icons.nights_stay_outlined,'سعر الليلة','${m['nightlyPrice']??0} د.ع')),
+     Expanded(child:_memberInfoTile(Icons.nights_stay_outlined,'سعر الليلة','${formatIqdPrice(m['nightlyPrice'])} د.ع')),
     ]),
     const Divider(height:22),
     Row(children:[
@@ -602,7 +697,7 @@ Widget _memberInfoTile(IconData icon,String label,String value)=>Row(children:[
 ]);
 Widget _memberInfoPill(String label,Color color)=>Container(padding:const EdgeInsets.symmetric(horizontal:9,vertical:5),decoration:BoxDecoration(color:color.withOpacity(.13),borderRadius:BorderRadius.circular(10),border:Border.all(color:color.withOpacity(.24))),child:Text(label,style:TextStyle(fontSize:10,fontWeight:FontWeight.w800,color:color)));
  Widget memberCard(Map<String,dynamic> m)=>GlassPanel(radius:23,child:InkWell(borderRadius:BorderRadius.circular(23),onTap:()=>openMember(m),onLongPress:()=>previewMember(m),child:Padding(padding:const EdgeInsets.all(10),child:Row(children:[
-  ClipRRect(borderRadius:BorderRadius.circular(16),child:photo(m,size:104)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${m['name']??''}',style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),const SizedBox(height:4),Text('العمر: ${m['age']??'-'} • ${m['hourlyPrice']??0} د.ع/ساعة',maxLines:1,overflow:TextOverflow.ellipsis),const SizedBox(height:5),Wrap(spacing:6,runSpacing:4,children:[_memberInfoPill(m['available']==false?'محجوز':'متاح',m['available']==false?Colors.grey:teal),if(('${m['province']??''} ${m['area']??m['district']??''}').trim().isNotEmpty)Text('${m['province']??''}${(m['area']??m['district']??'').toString().isNotEmpty?'، ':''}${m['area']??m['district']??''}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:Theme.of(context).hintColor))])])),
+  ClipRRect(borderRadius:BorderRadius.circular(16),child:photo(m,size:104)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${m['name']??''}',style:const TextStyle(fontWeight:FontWeight.w900,fontSize:16)),const SizedBox(height:4),Text('العمر: ${m['age']??'-'} • ${formatIqdPrice(m['hourlyPrice'])} د.ع/ساعة',maxLines:1,overflow:TextOverflow.ellipsis),const SizedBox(height:5),Wrap(spacing:6,runSpacing:4,children:[_memberInfoPill(m['available']==false?'محجوز':'متاح',m['available']==false?Colors.grey:teal),if(('${m['province']??''} ${m['area']??m['district']??''}').trim().isNotEmpty)Text('${m['province']??''}${(m['area']??m['district']??'').toString().isNotEmpty?'، ':''}${m['area']??m['district']??''}',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:Theme.of(context).hintColor))])])),
   IconButton(onPressed:()=>toggleFav(m),style:IconButton.styleFrom(backgroundColor:rose.withOpacity(.10)),icon:Icon(isFav(m)?Icons.favorite:Icons.favorite_border,color:isFav(m)?rose:plum)),
   const Icon(Icons.chevron_left)
   ]))));
@@ -611,7 +706,7 @@ Widget _memberInfoPill(String label,Color color)=>Container(padding:const EdgeIn
   Padding(padding:const EdgeInsets.fromLTRB(7,5,7,7),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
    Text('${m['name']??''}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15)),
    const SizedBox(height:2),
-   Text('${m['hourlyPrice']??0} د.ع/ساعة',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,color:plum,fontWeight:FontWeight.w800)),
+   Text('${formatIqdPrice(m['hourlyPrice'])} د.ع/ساعة',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:12,color:plum,fontWeight:FontWeight.w800)),
    const SizedBox(height:3),
    if(('${m['province']??''} ${m['area']??m['district']??''}').trim().isNotEmpty)Row(children:[
     Icon(Icons.location_on_outlined,size:14,color:plum),
@@ -677,20 +772,20 @@ Widget _memberInfoPill(String label,Color color)=>Container(padding:const EdgeIn
   ])))));
  }
 Widget homePage(){
-  final visible=members.where((m){final price=double.tryParse('${m['hourlyPrice']??0}')??0;final matchesPrice=priceFilter=='all'||(priceFilter=='lt50'&&price<50000)||(priceFilter=='gt50'&&price>50000)||(priceFilter=='lt100'&&price<100000)||(priceFilter=='gt100'&&price>100000);return (availabilityFilter=='all'||(availabilityFilter=='available'&&m['available']!=false)||(availabilityFilter=='booked'&&m['available']==false))&&(!onlyWithPlace||m['hasPlace']==true)&&matchesPrice&&'${m['name']} ${m['description']}'.toLowerCase().contains(search.toLowerCase());}).toList();
+  final visible=members.where((m){final price=parseIqdPrice(m['hourlyPrice']);final matchesPrice=priceFilter=='all'||(priceFilter=='lt50'&&price<50000)||(priceFilter=='gt50'&&price>50000)||(priceFilter=='lt100'&&price<100000)||(priceFilter=='gt100'&&price>100000);return (availabilityFilter=='all'||(availabilityFilter=='available'&&m['available']!=false)||(availabilityFilter=='booked'&&m['available']==false))&&(!onlyWithPlace||m['hasPlace']==true)&&matchesPrice&&'${m['name']} ${m['description']}'.toLowerCase().contains(search.toLowerCase());}).toList();
   visible.sort((a,b){
-   final ap=double.tryParse('${a['hourlyPrice']??0}')??0, bp=double.tryParse('${b['hourlyPrice']??0}')??0;
-   if(memberSort=='low')return ap.compareTo(bp);
-   if(memberSort=='high')return bp.compareTo(ap);
-   if(memberSort=='name')return '${a['name']??''}'.toLowerCase().compareTo('${b['name']??''}'.toLowerCase());
-   return 0;
+   final ap=parseIqdPrice(a['hourlyPrice']), bp=parseIqdPrice(b['hourlyPrice']);
+   if(memberSort=='low'){final order=ap.compareTo(bp);return order!=0?order:compareMembersNewestFirst(a,b);}
+   if(memberSort=='high'){final order=bp.compareTo(ap);return order!=0?order:compareMembersNewestFirst(a,b);}
+   if(memberSort=='name'){final order='${a['name']??''}'.toLowerCase().compareTo('${b['name']??''}'.toLowerCase());return order!=0?order:compareMembersNewestFirst(a,b);}
+   return compareMembersNewestFirst(a,b);
   });
-   final featuredMembers=members.where((m)=>m['featured']==true&&m['available']!=false).toList();
+   final featuredMembers=members.where((m)=>m['featured']==true&&m['available']!=false).toList()..sort(compareMembersNewestFirst);
   return ListView(padding:const EdgeInsets.fromLTRB(12,14,12,18),children:[
     if(banners.isNotEmpty)...[SizedBox(height:210,child:PageView.builder(controller:bannerPager,itemCount:banners.length,onPageChanged:(i)=>setState(()=>bannerIndex=i),itemBuilder:(ctx,i)=>bannerCard(banners[i]))),if(banners.length>1)Padding(padding:const EdgeInsets.only(top:8,bottom:2),child:Row(mainAxisAlignment:MainAxisAlignment.center,children:List.generate(banners.length,(i)=>AnimatedContainer(duration:const Duration(milliseconds:250),margin:const EdgeInsets.symmetric(horizontal:3),width:bannerIndex==i?18:6,height:6,decoration:BoxDecoration(color:bannerIndex==i?rose:plum.withOpacity(.25),borderRadius:BorderRadius.circular(8))))))],
    if(featuredMembers.isNotEmpty)...[
      const Padding(padding:EdgeInsets.only(top:14,bottom:8),child:Text('الكادر المميز',style:TextStyle(fontSize:19,fontWeight:FontWeight.w900))),
-     SizedBox(height:158,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:featuredMembers.length,separatorBuilder:(_,__)=>const SizedBox(width:10),itemBuilder:(ctx,i){final m=featuredMembers[i];return SizedBox(width:126,child:InkWell(onTap:()=>openMember(m),borderRadius:BorderRadius.circular(20),child:GlassPanel(radius:20,padding:const EdgeInsets.all(8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(14),child:photo(m,size:100))),const SizedBox(height:6),Text('${m['name']??'عضو الكادر'}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:12)),Text('${m['hourlyPrice']??0} د.ع/ساعة',style:TextStyle(fontSize:10,color:Theme.of(context).hintColor))]))));})),
+     SizedBox(height:158,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:featuredMembers.length,separatorBuilder:(_,__)=>const SizedBox(width:10),itemBuilder:(ctx,i){final m=featuredMembers[i];return SizedBox(width:126,child:InkWell(onTap:()=>openMember(m),borderRadius:BorderRadius.circular(20),child:GlassPanel(radius:20,padding:const EdgeInsets.all(8),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Expanded(child:ClipRRect(borderRadius:BorderRadius.circular(14),child:photo(m,size:100))),const SizedBox(height:6),Text('${m['name']??'عضو الكادر'}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w800,fontSize:12)),Text('${formatIqdPrice(m['hourlyPrice'])} د.ع/ساعة',style:TextStyle(fontSize:10,color:Theme.of(context).hintColor))]))));})),
     ],
    if(announcements.isNotEmpty)...[
     const Padding(padding:EdgeInsets.only(top:14,bottom:8),child:Text('الإعلانات والتنبيهات',style:TextStyle(fontSize:19,fontWeight:FontWeight.w900))),
@@ -726,7 +821,7 @@ Widget homePage(){
    ]))
    else if(compactMembers) ...visible.map((m)=>Card(child:ListTile(
     onTap:()=>openMember(m),leading:photo(m,size:54),title:Text('${m['name']??'عضو الكادر'}',style:const TextStyle(fontWeight:FontWeight.w800)),
-    subtitle:Text('${m['hourlyPrice']??0} د.ع/ساعة • ${m['hasPlace']==true?'يوجد مكان':'لا يوجد مكان'}'),
+    subtitle:Text('${formatIqdPrice(m['hourlyPrice'])} د.ع/ساعة • ${m['hasPlace']==true?'يوجد مكان':'لا يوجد مكان'}'),
     trailing:IconButton(onPressed:()=>toggleFav(m),icon:Icon(isFav(m)?Icons.favorite:Icons.favorite_border,color:rose)),
    )))
    else GridView.builder(shrinkWrap:true,physics:const NeverScrollableScrollPhysics(),itemCount:visible.length,

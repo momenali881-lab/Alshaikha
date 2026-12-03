@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -11,6 +13,9 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:cross_file/cross_file.dart';
+import 'package:http/http.dart' as http;
+import 'package:share_plus/share_plus.dart';
 import 'shared_store.dart';
 import 'image_utils.dart';
 import 'get_pronto_uploader.dart';
@@ -59,6 +64,54 @@ const gold = Color(0xFFD8B878);
 const sections = <String,String>{'members':'الكادر','sessions':'أرشيف الجلسات','banners':'البانرات','bookings':'الحجوزات','messages':'الدردشة','announcements':'الإعلانات','analytics':'الإحصاءات'};
 const sectionIcons=<String,IconData>{'members':Icons.groups_rounded,'sessions':Icons.photo_library_rounded,'banners':Icons.campaign_rounded,'bookings':Icons.event_available_rounded,'messages':Icons.forum_rounded,'announcements':Icons.notifications_active_rounded,'analytics':Icons.query_stats_rounded};
 const sectionColors=<String,Color>{'members':teal,'sessions':plum,'banners':gold,'bookings':rose,'messages':Color(0xFF3F51B5),'announcements':teal,'analytics':Color(0xFF6A1B9A)};
+
+String formatIqdPrice(dynamic value) {
+  final raw = (value ?? 0).toString().trim();
+  final parsed = num.tryParse(raw.replaceAll(',', ''));
+  if (parsed == null) return raw.isEmpty ? '0' : raw;
+  final digits = parsed.round().abs().toString();
+  final formatted = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) formatted.write(',');
+    formatted.write(digits[i]);
+  }
+  return parsed < 0 ? '-$formatted' : formatted.toString();
+}
+
+DateTime? memberAddedAt(Map<String, dynamic> member) {
+  final value = member['createdAt'] ?? member['created_at'];
+  if (value is Timestamp) return value.toDate();
+  return DateTime.tryParse(value?.toString() ?? '');
+}
+
+String memberLocationLabel(Map<String, dynamic> member) {
+  final address = (member['address'] ?? '').toString().trim();
+  if (address.isNotEmpty) return address;
+  return [member['province'], member['area'] ?? member['district'], member['landmark']]
+      .where((value) => value != null && value.toString().trim().isNotEmpty)
+      .map((value) => value.toString().trim())
+      .join('، ');
+}
+
+int compareMembersNewestFirst(
+  Map<String, dynamic> a,
+  Map<String, dynamic> b,
+) {
+  final aDate = memberAddedAt(a);
+  final bDate = memberAddedAt(b);
+  if (aDate == null && bDate != null) return 1;
+  if (aDate != null && bDate == null) return -1;
+  if (aDate != null && bDate != null) {
+    final dateOrder = bDate.compareTo(aDate);
+    if (dateOrder != 0) return dateOrder;
+  }
+  final nameOrder = (a['name'] ?? '').toString().toLowerCase().compareTo(
+        (b['name'] ?? '').toString().toLowerCase(),
+      );
+  if (nameOrder != 0) return nameOrder;
+  return (a['id'] ?? '').toString().compareTo((b['id'] ?? '').toString());
+}
+
 
 class SheikhaAdminApp extends StatelessWidget {
   const SheikhaAdminApp({super.key});
@@ -292,7 +345,7 @@ class _AdminHomeState extends State<AdminHome> {
     topNotificationTimer?.cancel();
     topNotificationTimer=Timer(const Duration(seconds:5),()=>messenger.hideCurrentMaterialBanner());
   }
-  Future<void> loadChatMembers() async { try { chatMembers=await SharedStore.list('members'); } catch(_){} try { final snapshot=await FirebaseFirestore.instance.collection('profiles').where('role',isEqualTo:'customer').get(); customerProfiles=snapshot.docs.map((d)=>{'id':d.id,...d.data()}).toList(); } catch(_){} if(mounted)setState((){}); }
+  Future<void> loadChatMembers() async { try { chatMembers=(await SharedStore.list('members'))..sort(compareMembersNewestFirst); } catch(_){} try { final snapshot=await FirebaseFirestore.instance.collection('profiles').where('role',isEqualTo:'customer').get(); customerProfiles=snapshot.docs.map((d)=>{'id':d.id,...d.data()}).toList(); } catch(_){} if(mounted)setState((){}); }
   String customerLabel(String id){final profile=customerProfiles.where((p)=>p['id']?.toString()==id).toList();if(profile.isNotEmpty)return (profile.first['displayName']??profile.first['username']??'عميل').toString();return 'عميل ${id.length>8?id.substring(0,8):id}';}
   String chatTime(dynamic value){final d=DateTime.tryParse(value?.toString()??'');if(d==null)return '';final now=DateTime.now();String two(int n)=>n.toString().padLeft(2,'0');if(d.year==now.year&&d.month==now.month&&d.day==now.day)return '${two(d.hour)}:${two(d.minute)}';return '${two(d.day)}/${two(d.month)}';}
   String chatPreview(Map<String,dynamic> m){if(m['type']=='memberProfile')return 'ملف عضو من الكادر';if(m['type']=='bookingCard')return 'بطاقة حجز';return (m['text']??'رسالة').toString();}
@@ -355,7 +408,7 @@ class _AdminHomeState extends State<AdminHome> {
   Future<void> refresh({bool silent=false}) async {
     if(section=='analytics'){if(mounted)setState(()=>busy=false);return;}
     if(!silent && mounted)setState(()=>busy=true);
-    try { final data=await SharedStore.list(section); if(mounted)setState(()=>rows=data); }
+    try { final data=await SharedStore.list(section); if(section=='members')data.sort(compareMembersNewestFirst); if(mounted)setState(()=>rows=data); }
     catch(e){if(!silent&&mounted)note('تعذر تحميل البيانات: $e');}
     finally{if(mounted)setState(()=>busy=false);}
   }
@@ -496,7 +549,7 @@ class _AdminHomeState extends State<AdminHome> {
       for(final key in fields.keys){if(key=='available'||key=='hasPlace'||(section=='members'&&key=='address'))continue;if(section=='bookings'&&key=='memberId'){data[key]=selectedMemberId;continue;}if(section=='bookings'&&key=='date'){data[key]=bookingDate?.toIso8601String()??'';continue;}final v=ctrls[key]!.text.trim();data[key]=(key=='age'||key=='durationMinutes')?int.tryParse(v)??0:(key=='hourlyPrice'||key=='nightlyPrice')?v:v;}
       if(section=='bookings'){final chosen=bookingMembers.where((m)=>m['id']?.toString()==selectedMemberId).toList();data['memberName']=chosen.isEmpty?'':chosen.first['name'];final customer=customerProfiles.where((p)=>p['id']?.toString()==selectedCustomerId).toList();if(customer.isNotEmpty){data['customerId']=selectedCustomerId;if((data['customerName']??'').toString().trim().isEmpty)data['customerName']=customer.first['displayName']??customer.first['username']??'عميل';}}
       if(section=='sessions'){final chosen=sessionMembers.where((m)=>m['id']?.toString()==sessionMemberId).toList();data['memberId']=sessionMemberId==null||sessionMemberId!.isEmpty?null:sessionMemberId;data['memberName']=chosen.isEmpty?'':chosen.first['name'];data['date']=sessionDate?.toIso8601String()??'';}
-      if(section=='members'){data['voiceUrl']=voiceUrl;data['voicePath']=voicePath;data['voiceName']=voiceName;data['available']=available;data['hasPlace']=hasPlace;data['featured']=featured;data['province']=selectedProvince??'';data['area']=areaName.text.trim();data['district']=areaName.text.trim();data['neighborhood']='';data['landmark']=landmark.text.trim().isNotEmpty?landmark.text.trim():(selectedLandmark??'');data['landmarkSource']=landmark.text.trim().isNotEmpty?'user-entered':'reference-dataset';data['address']=[selectedProvince,areaName.text.trim(),data['landmark']].where((v)=>v!=null&&v.toString().trim().isNotEmpty).join('، ');}
+      if(section=='members'){if(old==null)data['createdAt']=DateTime.now().toIso8601String();else if(old['createdAt']!=null)data['createdAt']=old['createdAt'];data['voiceUrl']=voiceUrl;data['voicePath']=voicePath;data['voiceName']=voiceName;data['available']=available;data['hasPlace']=hasPlace;data['featured']=featured;data['province']=selectedProvince??'';data['area']=areaName.text.trim();data['district']=areaName.text.trim();data['neighborhood']='';data['landmark']=landmark.text.trim().isNotEmpty?landmark.text.trim():(selectedLandmark??'');data['landmarkSource']=landmark.text.trim().isNotEmpty?'user-entered':'reference-dataset';data['address']=[selectedProvince,areaName.text.trim(),data['landmark']].where((v)=>v!=null&&v.toString().trim().isNotEmpty).join('، ');}
       if(section=='banners')data['active']=active;
       if(['members','sessions','banners','announcements'].contains(section))data['images']=images;
       if(section=='banners'){data['linkedMemberId']=(linkedMemberId==null||linkedMemberId!.isEmpty)?null:linkedMemberId;data['linkedSessionId']=(linkedSessionId==null||linkedSessionId!.isEmpty)?null:linkedSessionId;data['targetType']=data['linkedMemberId']!=null?'member':data['linkedSessionId']!=null?'session':'none';data['targetId']=data['linkedMemberId']??data['linkedSessionId'];}
@@ -580,7 +633,7 @@ class _AdminHomeState extends State<AdminHome> {
   }
   Widget recordCard(Map<String,dynamic> m){
     final title=m['name']??m['title']??m['customerName']??m['sender']??'سجل';
-    final subtitle=[m['description'],m['date'],m['status'],if(section=='bookings'&&m['address']!=null)m['address'],if(section=='members')'${m['hourlyPrice']??0} د.ع/ساعة',if(section=='members')'${m['nightlyPrice']??0} د.ع/ليلة'].where((x)=>x!=null&&x.toString().isNotEmpty).join(' • ');
+    final subtitle=[m['description'],m['date'],m['status'],if(section=='bookings'&&m['address']!=null)m['address'],if(section=='members'&&(m['age']??'').toString().isNotEmpty)'العمر: ${m['age']}',if(section=='members'&&memberLocationLabel(m).isNotEmpty)'الموقع: ${memberLocationLabel(m)}',if(section=='members')'${formatIqdPrice(m['hourlyPrice'])} د.ع/ساعة',if(section=='members')'${formatIqdPrice(m['nightlyPrice'])} د.ع/ليلة'].where((x)=>x!=null&&x.toString().isNotEmpty).join(' • ');
     final imgs=List<String>.from(m['images']??[]);
     return GlassPanel(radius:22,child:Padding(padding:const EdgeInsets.all(8),child:Column(children:[
       ListTile(leading:imgs.isNotEmpty?ClipRRect(borderRadius:BorderRadius.circular(15),child:appImage(imgs.first,width:62,height:62,fit:BoxFit.cover)):Container(width:58,height:58,decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[gold.withOpacity(.24),gold.withOpacity(.07)]),borderRadius:BorderRadius.circular(17),border:Border.all(color:gold.withOpacity(.22))),child:const Icon(Icons.spa_outlined,color:gold,size:25)),title:Text('$title',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15)),subtitle:Padding(padding:const EdgeInsets.only(top:5),child:Text(subtitle,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(height:1.35,color:Theme.of(context).colorScheme.onSurface.withOpacity(.68),fontSize:12))),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')edit(m);else if(v=='delete')remove(m);else if(v=='accept')updateBooking(m,'مؤكد');else updateBooking(m,'مرفوض');},itemBuilder:(_)=>[
@@ -589,6 +642,8 @@ class _AdminHomeState extends State<AdminHome> {
         const PopupMenuItem(value:'edit',child:Text('تعديل')),
         const PopupMenuItem(value:'delete',child:Text('حذف')),
       ])),
+      if(section=='members'&&imgs.isNotEmpty)SizedBox(height:82,child:ListView.separated(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),itemCount:imgs.length,separatorBuilder:(_,__)=>const SizedBox(width:7),itemBuilder:(_,i)=>ClipRRect(borderRadius:BorderRadius.circular(11),child:appImage(imgs[i],width:78,height:68,fit:BoxFit.cover)))),
+      if(section=='members')Padding(padding:const EdgeInsets.fromLTRB(12,0,12,10),child:Align(alignment:Alignment.centerRight,child:OutlinedButton.icon(onPressed:()=>shareMemberToWhatsApp(m),icon:const Icon(Icons.share_rounded,size:18),label:const Text('مشاركة الملف والصور عبر واتساب')))),
       if(section=='banners')Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Row(children:[
         Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:5),decoration:BoxDecoration(color:(m['active']==false?Colors.grey:teal).withOpacity(.12),borderRadius:BorderRadius.circular(10),border:Border.all(color:(m['active']==false?Colors.grey:teal).withOpacity(.24))),child:Text(m['active']==false?'مخفي':'نشط',style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,color:m['active']==false?Colors.grey:teal))),
         const SizedBox(width:8),Expanded(child:Text(m['targetType']=='member'?'مرتبط بملف عضو الكادر':m['targetType']=='session'?'مرتبط بجلسة':'بانر مستقل',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:Theme.of(context).hintColor))),
@@ -599,18 +654,108 @@ class _AdminHomeState extends State<AdminHome> {
       if(section=='bookings'&&(m['address']??'').toString().isNotEmpty)Align(alignment:Alignment.centerRight,child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Text('العنوان: ${m['address']}',style:TextStyle(color:Theme.of(context).colorScheme.primary)))),
     ])));
   }
+  Future<void> shareMemberToWhatsApp(Map<String,dynamic> member) async {
+    final images = List<String>.from(member['images'] ?? []);
+    if (images.isEmpty) { note('لا توجد صور في ملف هذا العضو لمشاركتها'); return; }
+    final name = (member['name'] ?? 'عضو الكادر').toString();
+    final location = memberLocationLabel(member);
+    final details = [
+      'ملف عضو الكادر - مركز الشيخة',
+      'الاسم: $name',
+      'العمر: ${(member['age'] ?? '-').toString()}',
+      'الموقع: ${location.isEmpty ? '-' : location}',
+      'سعر الساعة: ${formatIqdPrice(member['hourlyPrice'])} د.ع',
+      'سعر الليلة: ${formatIqdPrice(member['nightlyPrice'])} د.ع',
+      if ((member['description'] ?? '').toString().trim().isNotEmpty) 'نبذة: ${member['description']}',
+    ].join('\\n');
+    Directory? shareDirectory;
+    try {
+      final files = <XFile>[];
+      shareDirectory = await Directory.systemTemp.createTemp('alshaikha_member_share_');
+      for (var i = 0; i < images.length; i++) {
+        final uri = Uri.tryParse(images[i]);
+        if (uri == null || !uri.hasScheme) throw Exception('رابط الصورة رقم ${i + 1} غير صالح');
+        final response = await http.get(uri).timeout(const Duration(seconds: 30));
+        if (response.statusCode != 200 || response.bodyBytes.isEmpty) throw Exception('تعذر تحميل الصورة رقم ${i + 1}');
+        // Decode and re-encode every source as a real JPEG. This avoids incorrect
+        // extensions/MIME types from storage URLs and WhatsApp's "not an image" error.
+        final decoded = img.decodeImage(response.bodyBytes);
+        if (decoded == null) throw Exception('الملف رقم ${i + 1} ليس صورة صالحة');
+        final jpegBytes = img.encodeJpg(decoded, quality: 92);
+        final file = File('${shareDirectory.path}/alshaikha_member_${i + 1}.jpg');
+        await file.writeAsBytes(jpegBytes, flush: true);
+        files.add(XFile(file.path, mimeType: 'image/jpeg'));
+      }
+      // Share the complete photo set together first.
+      await Share.shareXFiles(files, subject: 'صور ملف $name - مركز الشيخة');
+      if (!mounted) return;
+      // Open a second share sheet for one single caption/message automatically.
+      // Android/WhatsApp still requires the user to confirm the text share.
+      await Share.share(details, subject: 'تفاصيل ملف $name - مركز الشيخة');
+    } catch (e) {
+      note('تعذرت مشاركة صور العضو: $e');
+    }
+  }
   Future<void> shareMemberProfile() async {
     chatMembers=await SharedStore.list('members');
     if(chatMembers.isEmpty){note('أضف أعضاء الكادر أولاً');return;}
-    final chosen=await showModalBottomSheet<Map<String,dynamic>>(context:context,isScrollControlled:true,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:ListView(shrinkWrap:true,children:[const Padding(padding:EdgeInsets.all(16),child:Text('اختر ملف العضو لإرساله للعميل',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),...chatMembers.map((m){final imgs=List<String>.from(m['images']??[]);Widget avatar=const CircleAvatar(child:Icon(Icons.spa));if(imgs.isNotEmpty){try{avatar=ClipRRect(borderRadius:BorderRadius.circular(9),child:appImage(imgs.first,width:48,height:48,fit:BoxFit.cover));}catch(_){}}return ListTile(leading:avatar,title:Text('${m['name']??'عضو'}'),subtitle:const Text('إرسال بطاقة الملف الشخصي'),onTap:()=>Navigator.pop(ctx,m));})]))));
+    final chosen=await showModalBottomSheet<Map<String,dynamic>>(context:context,isScrollControlled:true,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:ListView(shrinkWrap:true,children:[const Padding(padding:EdgeInsets.all(16),child:Text('اختر ملف العضو لإرساله للعميل',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),...chatMembers.map((m){final imgs=List<String>.from(m['images']??[]);Widget avatar=const CircleAvatar(child:Icon(Icons.spa));if(imgs.isNotEmpty){try{avatar=ClipRRect(borderRadius:BorderRadius.circular(9),child:appImage(imgs.first,width:48,height:48,fit:BoxFit.cover));}catch(_){}}return ListTile(leading:avatar,title:Text('${m['name']??'عضو'}'),subtitle:Text('العمر: ${m['age']??'-'} • الموقع: ${memberLocationLabel(m).isEmpty?'-':memberLocationLabel(m)}'),onTap:()=>Navigator.pop(ctx,m));})]))));
     if(chosen==null)return;
     if(selectedConversationId==null){note('اختر محادثة العميل أولاً');return;}
-    await SharedStore.save('messages',{'conversationId':selectedConversationId,'senderId':FirebaseAuth.instance.currentUser?.uid,'sender':'الإدارة','type':'memberProfile','memberId':chosen['id'],'memberName':chosen['name'],'text':'ملف العضو: ${chosen['name']}','createdAt':DateTime.now().toIso8601String()});
+    await SharedStore.save('messages',{'conversationId':selectedConversationId,'senderId':FirebaseAuth.instance.currentUser?.uid,'sender':'الإدارة','type':'memberProfile','memberId':chosen['id'],'memberName':chosen['name'],'memberAge':chosen['age'],'memberAddress':memberLocationLabel(chosen),'memberHourlyPrice':chosen['hourlyPrice'],'memberNightlyPrice':chosen['nightlyPrice'],'text':'ملف العضو: ${chosen['name']}','createdAt':DateTime.now().toIso8601String()});
     await SharedStore.save('notifications',{'target':'customer','customerId':selectedConversationId,'conversationId':selectedConversationId,'type':'message','title':'الشيخة','senderName':'الشيخة','body':'تم إرسال ملف العضو ${chosen['name']}','createdAt':DateTime.now().toIso8601String(),'read':false});
     await refresh(silent:true);note('تم إرسال ملف العضو للعميل');
   }
   Map<String,dynamic>? findChatMember(dynamic id){for(final member in chatMembers){if(member['id']==id)return member;}return null;}
-  void openSharedMember(Map<String,dynamic> member){showDialog(context:context,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(title:Text('${member['name']??'ملف العضو'}'),content:SizedBox(width:360,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[if((member['images'] as List? ?? []).isNotEmpty)ClipRRect(borderRadius:BorderRadius.circular(14),child:appImage((member['images'] as List).first,height:180,fit:BoxFit.cover)),ListTile(title:const Text('العمر'),subtitle:Text('${member['age']??'-'}')),ListTile(title:const Text('سعر الساعة'),subtitle:Text('${member['hourlyPrice']??0} د.ع')),ListTile(title:const Text('سعر الليلة'),subtitle:Text('${member['nightlyPrice']??0} د.ع')),if((member['description']??'').toString().isNotEmpty)Text('${member['description']}')]))),actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))])));}
+  void openSharedMember(Map<String,dynamic> member){
+    final images = List<String>.from(member['images'] ?? []);
+    showDialog(context:context,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:AlertDialog(
+      title:Text('${member['name']??'ملف العضو'}'),
+      content:SizedBox(width:360,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        if(images.isNotEmpty)SizedBox(height:190,child:PageView(children:images.map((url)=>ClipRRect(borderRadius:BorderRadius.circular(14),child:appImage(url,fit:BoxFit.cover))).toList())),
+        ListTile(title:const Text('العمر'),subtitle:Text('${member['age']??'-'}')),
+        ListTile(title:const Text('الموقع'),subtitle:Text(memberLocationLabel(member).isEmpty?'-':memberLocationLabel(member))),
+        ListTile(title:const Text('سعر الساعة'),subtitle:Text('${formatIqdPrice(member['hourlyPrice'])} د.ع')),
+        ListTile(title:const Text('سعر الليلة'),subtitle:Text('${formatIqdPrice(member['nightlyPrice'])} د.ع')),
+        if((member['description']??'').toString().isNotEmpty)Text('${member['description']}'),
+      ]))),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إغلاق'))]
+    )));
+  }
+  Future<void> _showMessageReactions(Map<String,dynamic> message) async {
+    final messageId=(message['id']??'').toString();
+    final user=FirebaseAuth.instance.currentUser;
+    if(messageId.isEmpty||messageId.startsWith('local_')||user==null)return;
+    const choices=['👍','❤️','😂','😮','😢','🙏'];
+    final selected=await showModalBottomSheet<String>(
+      context:context,
+      builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:Padding(
+        padding:const EdgeInsets.symmetric(vertical:18,horizontal:12),
+        child:Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:choices.map((emoji)=>InkWell(
+          onTap:()=>Navigator.pop(ctx,emoji),
+          child:Padding(padding:const EdgeInsets.all(7),child:Text(emoji,style:const TextStyle(fontSize:29))),
+        )).toList()),
+      ))),
+    );
+    if(selected==null)return;
+    try{
+      final reactions=Map<String,dynamic>.from(message['reactions'] is Map?message['reactions'] as Map:{});
+      if(reactions[user.uid]==selected){reactions.remove(user.uid);}else{reactions[user.uid]=selected;}
+      await FirebaseFirestore.instance.collection('messages').doc(messageId).set({'reactions':reactions},SetOptions(merge:true));
+      await refresh(silent:true);
+    }catch(e){note('تعذر حفظ التفاعل: $e');}
+  }
+  Widget _messageReactionSummary(Map<String,dynamic> message){
+    final raw=message['reactions'];
+    if(raw is! Map||raw.isEmpty)return const SizedBox.shrink();
+    final counts=<String,int>{};
+    for(final value in raw.values){final emoji=value.toString();counts[emoji]=(counts[emoji]??0)+1;}
+    return Padding(padding:const EdgeInsets.only(top:5),child:Wrap(spacing:5,children:counts.entries.map((entry)=>Container(
+      padding:const EdgeInsets.symmetric(horizontal:7,vertical:2),
+      decoration:BoxDecoration(color:Colors.white.withOpacity(.75),borderRadius:BorderRadius.circular(12)),
+      child:Text('${entry.key} ${entry.value}',style:const TextStyle(fontSize:12)),
+    )).toList()));
+  }
   Widget adminMessageBubble(Map<String,dynamic> m){
     final mine=m['sender']=='الإدارة';
     final member=m['type']=='memberProfile'?findChatMember(m['memberId']):null;
@@ -622,16 +767,16 @@ class _AdminHomeState extends State<AdminHome> {
       Text('الحالة: ${m['status']??'قيد المراجعة'}',style:const TextStyle(fontWeight:FontWeight.bold,color:teal)),
     ])));}
     Widget? profile;
-    if(member!=null){final imgs=List<String>.from(member['images']??[]);Widget avatar=const CircleAvatar(child:Icon(Icons.spa));if(imgs.isNotEmpty){try{avatar=ClipRRect(borderRadius:BorderRadius.circular(9),child:appImage(imgs.first,width:52,height:52,fit:BoxFit.cover));}catch(_){}}profile=GlassPanel(radius:13,child:Padding(padding:const EdgeInsets.all(7),child:Row(children:[avatar,const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??'ملف العضو'}',style:const TextStyle(fontWeight:FontWeight.bold)),const Text('بطاقة ملف العضو',style:TextStyle(fontSize:11))])),const Icon(Icons.badge_outlined,color:rose,size:19)])));}
+    if(member!=null){final imgs=List<String>.from(member['images']??[]);Widget avatar=const CircleAvatar(child:Icon(Icons.spa));if(imgs.isNotEmpty){try{avatar=ClipRRect(borderRadius:BorderRadius.circular(9),child:appImage(imgs.first,width:52,height:52,fit:BoxFit.cover));}catch(_){}}final age=(member['age']??m['memberAge']??'-').toString();final location=memberLocationLabel(member).isNotEmpty?memberLocationLabel(member):(m['memberAddress']??'-').toString();profile=GlassPanel(radius:13,child:Padding(padding:const EdgeInsets.all(7),child:Row(children:[avatar,const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??m['memberName']??'ملف العضو'}',style:const TextStyle(fontWeight:FontWeight.bold)),Text('العمر: $age',style:const TextStyle(fontSize:11)),Text('الموقع: $location',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11))])),const Icon(Icons.badge_outlined,color:rose,size:19)])));}
     final tint=mine?const Color(0xFFE9D8B5):const Color(0xFFE8E0D5);
-    final Widget messageContent=profile!=null?InkWell(onTap:()=>openSharedMember(member!),child:profile!):bookingCard??Text('${m['text']??'تعذر العثور على ملف العضو'}',style:const TextStyle(height:1.35,fontSize:14));
-    return Align(alignment:mine?Alignment.centerLeft:Alignment.centerRight,child:Container(
+    final Widget messageContent=Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[profile!=null?InkWell(onTap:()=>openSharedMember(member!),child:profile!):bookingCard??Text('${m['text']??'تعذر العثور على ملف العضو'}',style:const TextStyle(height:1.35,fontSize:14)),_messageReactionSummary(m)]);
+    return GestureDetector(onLongPress:()=>_showMessageReactions(m),child:Align(alignment:mine?Alignment.centerLeft:Alignment.centerRight,child:Container(
       constraints:const BoxConstraints(maxWidth:310),margin:const EdgeInsets.symmetric(vertical:3),padding:const EdgeInsets.symmetric(horizontal:10,vertical:7),
       decoration:BoxDecoration(color:tint,borderRadius:BorderRadius.circular(15)),
       child:(profile!=null||bookingCard!=null)
         ?Column(crossAxisAlignment:CrossAxisAlignment.end,mainAxisSize:MainAxisSize.min,children:[messageContent,const SizedBox(height:3),Text(time,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))])
         :Row(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.end,children:[Flexible(child:messageContent),const SizedBox(width:7),Text(time,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))]),
-    ));
+    )));
   }
   Future<void> sendAdminMessage() async {
     final value=chatController.text.trim();
@@ -684,7 +829,10 @@ class _AdminHomeState extends State<AdminHome> {
           return ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:8,vertical:5),
             leading:CircleAvatar(radius:25,backgroundColor:rose.withOpacity(.12),child:const Icon(Icons.person,color:rose)),
             title:Row(children:[Expanded(child:Text(customerLabel(id),style:const TextStyle(fontWeight:FontWeight.bold))),if((customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['chatCategory']??'').toString().isNotEmpty)Icon(Icons.circle,size:11,color:chatCategoryColor((customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['chatCategory']??'').toString()))]),
-            subtitle:Text(chatPreview(latest),maxLines:1,overflow:TextOverflow.ellipsis),
+            subtitle:Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[
+              Text((customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['username']??'').toString().isEmpty?'بدون يوزر':'@${customerProfiles.firstWhere((p)=>p['id']?.toString()==id,orElse:()=>{})['username']}',style:const TextStyle(fontSize:11,color:Colors.black54)),
+              Text(chatPreview(latest),maxLines:1,overflow:TextOverflow.ellipsis),
+            ]),
             trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[
               Text(chatTime(latest['createdAt']),style:const TextStyle(fontSize:11,color:Colors.black54)),
               if(unread>0)Padding(padding:const EdgeInsets.only(top:5),child:CircleAvatar(radius:10,backgroundColor:rose,child:Text('$unread',style:const TextStyle(color:Colors.white,fontSize:10,fontWeight:FontWeight.bold))))
@@ -715,7 +863,11 @@ class _AdminHomeState extends State<AdminHome> {
     ]);
   }
   Future<bool> handleSystemBack() async {
-    if(section!='members'||showChatConversation){
+    if(section=='messages'&&showChatConversation){
+      setState(()=>showChatConversation=false);
+      return false;
+    }
+    if(section!='members'){
       setState((){section='members';showChatConversation=false;selectedConversationId=null;selectedBookingCustomerId=null;selectedBookingId=null;});
       await refresh();return false;
     }
