@@ -678,7 +678,10 @@ class _AdminHomeState extends State<AdminHome> {
         final mime = extension == 'png' ? 'image/png' : extension == 'webp' ? 'image/webp' : extension == 'heic' ? 'image/heic' : 'image/jpeg';
         files.add(XFile.fromData(response.bodyBytes, name: 'alshaikha_member_${i + 1}.$extension', mimeType: mime));
       }
-      await Share.shareXFiles(files, text: details, subject: 'ملف $name - مركز الشيخة');
+      // Share the images together without a caption so WhatsApp groups them as one album.
+      await Share.shareXFiles(files, subject: 'صور ملف $name - مركز الشيخة');
+      // Send the profile details separately once, rather than attaching the same caption to every image.
+      await Share.share(details, subject: 'تفاصيل ملف $name - مركز الشيخة');
     } catch (e) { note('تعذرت مشاركة جميع صور العضو: $e'); }
   }
   Future<void> shareMemberProfile() async {
