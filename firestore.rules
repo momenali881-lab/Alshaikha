@@ -67,6 +67,11 @@ service cloud.firestore {
       allow read, delete: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid);
       allow create, update: if signedIn() && request.resource.data.customerId == request.auth.uid;
     }
+    match /admin_voice_library/{voiceId} {
+      // Shared reusable voice clips are visible and manageable by administrators only.
+      allow read, write: if isAdmin();
+    }
+
     match /deleted_conversations/{uid} {
       allow read: if isAdmin() || isSelf(uid);
       allow create, update, delete: if isAdmin();
