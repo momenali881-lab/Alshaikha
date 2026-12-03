@@ -518,7 +518,7 @@ Future<void> openNotifications()async{
   if(value.isEmpty||user==null||sendingMessage)return;
   final now=DateTime.now();
   final localId='local_${now.microsecondsSinceEpoch}';
-  final optimistic=<String,dynamic>{'id':localId,'_localId':localId,'conversationId':conversationId,'senderId':user.uid,'sender':'عميل','type':'text','text':value,'createdAt':now.toIso8601String(),'pending':true};
+  final optimistic=<String,dynamic>{'id':localId,'_localId':localId,'conversationId':conversationId,'senderId':user.uid,'sender':'عميل','type':'text','text':value,'deliveryStatus':'sent','createdAt':now.toIso8601String(),'pending':true};
   messageCtrl.clear();
   setState(()=>messages.add(optimistic));
   WidgetsBinding.instance.addPostFrameCallback((_){if(clientChatScrollController.hasClients)clientChatScrollController.animateTo(0,duration:const Duration(milliseconds:180),curve:Curves.easeOut);});
@@ -542,7 +542,7 @@ Future<void> openNotifications()async{
   if(members.isEmpty){note('لا يوجد أعضاء متاحون للمشاركة');return;}
   final chosen=await showModalBottomSheet<Map<String,dynamic>>(context:context,isScrollControlled:true,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:ListView(shrinkWrap:true,children:[const Padding(padding:EdgeInsets.all(16),child:Text('اختر ملف العضو لإرساله',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),...members.map((m)=>ListTile(leading:photo(m,size:48),title:Text('${m['name']??''}'),subtitle:Text('ملف العضو'),onTap:()=>Navigator.pop(ctx,m)))]))));
   if(chosen==null)return;
-  await SharedStore.save('messages',{'conversationId':conversationId,'senderId':FirebaseAuth.instance.currentUser!.uid,'sender':'عميل','type':'memberProfile','memberId':chosen['id'],'memberName':chosen['name'],'text':'ملف العضو: ${chosen['name']}','createdAt':DateTime.now().toIso8601String()});
+  await SharedStore.save('messages',{'conversationId':conversationId,'senderId':FirebaseAuth.instance.currentUser!.uid,'sender':'عميل','type':'memberProfile','deliveryStatus':'sent','memberId':chosen['id'],'memberName':chosen['name'],'text':'ملف العضو: ${chosen['name']}','createdAt':DateTime.now().toIso8601String()});
   await SharedStore.save('notifications',{'target':'admin','createdBy':FirebaseAuth.instance.currentUser!.uid,'customerId':FirebaseAuth.instance.currentUser!.uid,'conversationId':conversationId,'type':'message','title':'مشاركة ملف عضو جديدة','body':'شارك العميل ملف العضو ${chosen['name']}','createdAt':DateTime.now().toIso8601String(),'read':false});
   _trackActivity('message');
   await load(silent:true);note('تم إرسال ملف العضو داخل المحادثة');
@@ -614,7 +614,7 @@ Future<void> openNotifications()async{
       Text.rich(TextSpan(children:[
        TextSpan(text:'${msg['text']??'تعذر العثور على ملف العضو'}'),
        if(timeLabel.isNotEmpty)TextSpan(text:'  $timeLabel',style:TextStyle(fontSize:9,color:Theme.of(context).hintColor)),
-       if(msg['pending']!=true&&timeLabel.isNotEmpty)WidgetSpan(alignment:PlaceholderAlignment.middle,child:Padding(padding:const EdgeInsetsDirectional.only(start:3),child:Icon(Icons.done_all_rounded,size:12,color:mine?accent:Theme.of(context).hintColor))),
+       if(msg['pending']!=true&&timeLabel.isNotEmpty)WidgetSpan(alignment:PlaceholderAlignment.middle,child:Padding(padding:const EdgeInsetsDirectional.only(start:3),child:Icon(msg['readAt']!=null?Icons.done_all_rounded:msg['deliveryStatus']=='delivered'?Icons.done_all_rounded:Icons.done_rounded,size:13,color:msg['readAt']!=null?const Color(0xFF1687E8):Theme.of(context).hintColor))),
       ]),style:TextStyle(fontSize:15,height:1.4,color:textColor)),
      if((msg['type']=='memberProfile'||msg['type']=='bookingCard')&&timeLabel.isNotEmpty)
       Padding(padding:const EdgeInsets.only(top:3),child:Text(timeLabel,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))),
