@@ -631,7 +631,7 @@ class _AdminHomeState extends State<AdminHome> {
   }
   Widget recordCard(Map<String,dynamic> m){
     final title=m['name']??m['title']??m['customerName']??m['sender']??'سجل';
-    final subtitle=[m['description'],m['date'],m['status'],if(section=='bookings'&&m['address']!=null)m['address'],if(section=='members')'${formatIqdPrice(m['hourlyPrice'])} د.ع/ساعة',if(section=='members')'${formatIqdPrice(m['nightlyPrice'])} د.ع/ليلة'].where((x)=>x!=null&&x.toString().isNotEmpty).join(' • ');
+    final subtitle=[m['description'],m['date'],m['status'],if(section=='bookings'&&m['address']!=null)m['address'],if(section=='members'&&(m['age']??'').toString().isNotEmpty)'العمر: ${m['age']}',if(section=='members'&&memberLocationLabel(m).isNotEmpty)'الموقع: ${memberLocationLabel(m)}',if(section=='members')'${formatIqdPrice(m['hourlyPrice'])} د.ع/ساعة',if(section=='members')'${formatIqdPrice(m['nightlyPrice'])} د.ع/ليلة'].where((x)=>x!=null&&x.toString().isNotEmpty).join(' • ');
     final imgs=List<String>.from(m['images']??[]);
     return GlassPanel(radius:22,child:Padding(padding:const EdgeInsets.all(8),child:Column(children:[
       ListTile(leading:imgs.isNotEmpty?ClipRRect(borderRadius:BorderRadius.circular(15),child:appImage(imgs.first,width:62,height:62,fit:BoxFit.cover)):Container(width:58,height:58,decoration:BoxDecoration(gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[gold.withOpacity(.24),gold.withOpacity(.07)]),borderRadius:BorderRadius.circular(17),border:Border.all(color:gold.withOpacity(.22))),child:const Icon(Icons.spa_outlined,color:gold,size:25)),title:Text('$title',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15)),subtitle:Padding(padding:const EdgeInsets.only(top:5),child:Text(subtitle,maxLines:2,overflow:TextOverflow.ellipsis,style:TextStyle(height:1.35,color:Theme.of(context).colorScheme.onSurface.withOpacity(.68),fontSize:12))),trailing:PopupMenuButton<String>(onSelected:(v){if(v=='edit')edit(m);else if(v=='delete')remove(m);else if(v=='accept')updateBooking(m,'مؤكد');else updateBooking(m,'مرفوض');},itemBuilder:(_)=>[
@@ -640,6 +640,8 @@ class _AdminHomeState extends State<AdminHome> {
         const PopupMenuItem(value:'edit',child:Text('تعديل')),
         const PopupMenuItem(value:'delete',child:Text('حذف')),
       ])),
+      if(section=='members'&&imgs.isNotEmpty)SizedBox(height:82,child:ListView.separated(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:12,vertical:5),itemCount:imgs.length,separatorBuilder:(_,__)=>const SizedBox(width:7),itemBuilder:(_,i)=>ClipRRect(borderRadius:BorderRadius.circular(11),child:appImage(imgs[i],width:78,height:68,fit:BoxFit.cover)))),
+      if(section=='members')Padding(padding:const EdgeInsets.fromLTRB(12,0,12,10),child:Align(alignment:Alignment.centerRight,child:OutlinedButton.icon(onPressed:()=>shareMemberToWhatsApp(m),icon:const Icon(Icons.share_rounded,size:18),label:const Text('مشاركة الملف والصور عبر واتساب')))),
       if(section=='banners')Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),child:Row(children:[
         Container(padding:const EdgeInsets.symmetric(horizontal:10,vertical:5),decoration:BoxDecoration(color:(m['active']==false?Colors.grey:teal).withOpacity(.12),borderRadius:BorderRadius.circular(10),border:Border.all(color:(m['active']==false?Colors.grey:teal).withOpacity(.24))),child:Text(m['active']==false?'مخفي':'نشط',style:TextStyle(fontSize:11,fontWeight:FontWeight.w800,color:m['active']==false?Colors.grey:teal))),
         const SizedBox(width:8),Expanded(child:Text(m['targetType']=='member'?'مرتبط بملف عضو الكادر':m['targetType']=='session'?'مرتبط بجلسة':'بانر مستقل',maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(fontSize:11,color:Theme.of(context).hintColor))),
@@ -650,13 +652,42 @@ class _AdminHomeState extends State<AdminHome> {
       if(section=='bookings'&&(m['address']??'').toString().isNotEmpty)Align(alignment:Alignment.centerRight,child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Text('العنوان: ${m['address']}',style:TextStyle(color:Theme.of(context).colorScheme.primary)))),
     ])));
   }
+  Future<void> shareMemberToWhatsApp(Map<String,dynamic> member) async {
+    final images = List<String>.from(member['images'] ?? []);
+    if (images.isEmpty) { note('لا توجد صور في ملف هذا العضو لمشاركتها'); return; }
+    final name = (member['name'] ?? 'عضو الكادر').toString();
+    final location = memberLocationLabel(member);
+    final details = [
+      'ملف عضو الكادر - مركز الشيخة',
+      'الاسم: $name',
+      'العمر: ${(member['age'] ?? '-').toString()}',
+      'الموقع: ${location.isEmpty ? '-' : location}',
+      'سعر الساعة: ${formatIqdPrice(member['hourlyPrice'])} د.ع',
+      'سعر الليلة: ${formatIqdPrice(member['nightlyPrice'])} د.ع',
+      if ((member['description'] ?? '').toString().trim().isNotEmpty) 'نبذة: ${member['description']}',
+    ].join('\n');
+    try {
+      final files = <XFile>[];
+      for (var i = 0; i < images.length; i++) {
+        final uri = Uri.tryParse(images[i]);
+        if (uri == null || !uri.hasScheme) throw Exception('رابط الصورة رقم ${i + 1} غير صالح');
+        final response = await http.get(uri).timeout(const Duration(seconds: 30));
+        if (response.statusCode != 200 || response.bodyBytes.isEmpty) throw Exception('تعذر تحميل الصورة رقم ${i + 1}');
+        final path = uri.path.toLowerCase();
+        final extension = path.endsWith('.png') ? 'png' : path.endsWith('.webp') ? 'webp' : path.endsWith('.heic') ? 'heic' : 'jpg';
+        final mime = extension == 'png' ? 'image/png' : extension == 'webp' ? 'image/webp' : extension == 'heic' ? 'image/heic' : 'image/jpeg';
+        files.add(XFile.fromData(response.bodyBytes, name: 'alshaikha_member_${i + 1}.$extension', mimeType: mime));
+      }
+      await Share.shareXFiles(files, text: details, subject: 'ملف $name - مركز الشيخة');
+    } catch (e) { note('تعذرت مشاركة جميع صور العضو: $e'); }
+  }
   Future<void> shareMemberProfile() async {
     chatMembers=await SharedStore.list('members');
     if(chatMembers.isEmpty){note('أضف أعضاء الكادر أولاً');return;}
-    final chosen=await showModalBottomSheet<Map<String,dynamic>>(context:context,isScrollControlled:true,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:ListView(shrinkWrap:true,children:[const Padding(padding:EdgeInsets.all(16),child:Text('اختر ملف العضو لإرساله للعميل',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),...chatMembers.map((m){final imgs=List<String>.from(m['images']??[]);Widget avatar=const CircleAvatar(child:Icon(Icons.spa));if(imgs.isNotEmpty){try{avatar=ClipRRect(borderRadius:BorderRadius.circular(9),child:appImage(imgs.first,width:48,height:48,fit:BoxFit.cover));}catch(_){}}return ListTile(leading:avatar,title:Text('${m['name']??'عضو'}'),subtitle:const Text('إرسال بطاقة الملف الشخصي'),onTap:()=>Navigator.pop(ctx,m));})]))));
+    final chosen=await showModalBottomSheet<Map<String,dynamic>>(context:context,isScrollControlled:true,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:ListView(shrinkWrap:true,children:[const Padding(padding:EdgeInsets.all(16),child:Text('اختر ملف العضو لإرساله للعميل',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),...chatMembers.map((m){final imgs=List<String>.from(m['images']??[]);Widget avatar=const CircleAvatar(child:Icon(Icons.spa));if(imgs.isNotEmpty){try{avatar=ClipRRect(borderRadius:BorderRadius.circular(9),child:appImage(imgs.first,width:48,height:48,fit:BoxFit.cover));}catch(_){}}return ListTile(leading:avatar,title:Text('${m['name']??'عضو'}'),subtitle:Text('العمر: ${m['age']??'-'} • الموقع: ${memberLocationLabel(m).isEmpty?'-':memberLocationLabel(m)}'),onTap:()=>Navigator.pop(ctx,m));})]))));
     if(chosen==null)return;
     if(selectedConversationId==null){note('اختر محادثة العميل أولاً');return;}
-    await SharedStore.save('messages',{'conversationId':selectedConversationId,'senderId':FirebaseAuth.instance.currentUser?.uid,'sender':'الإدارة','type':'memberProfile','memberId':chosen['id'],'memberName':chosen['name'],'text':'ملف العضو: ${chosen['name']}','createdAt':DateTime.now().toIso8601String()});
+    await SharedStore.save('messages',{'conversationId':selectedConversationId,'senderId':FirebaseAuth.instance.currentUser?.uid,'sender':'الإدارة','type':'memberProfile','memberId':chosen['id'],'memberName':chosen['name'],'memberAge':chosen['age'],'memberAddress':memberLocationLabel(chosen),'memberHourlyPrice':chosen['hourlyPrice'],'memberNightlyPrice':chosen['nightlyPrice'],'text':'ملف العضو: ${chosen['name']}','createdAt':DateTime.now().toIso8601String()});
     await SharedStore.save('notifications',{'target':'customer','customerId':selectedConversationId,'conversationId':selectedConversationId,'type':'message','title':'الشيخة','senderName':'الشيخة','body':'تم إرسال ملف العضو ${chosen['name']}','createdAt':DateTime.now().toIso8601String(),'read':false});
     await refresh(silent:true);note('تم إرسال ملف العضو للعميل');
   }
@@ -707,7 +738,7 @@ class _AdminHomeState extends State<AdminHome> {
       Text('الحالة: ${m['status']??'قيد المراجعة'}',style:const TextStyle(fontWeight:FontWeight.bold,color:teal)),
     ])));}
     Widget? profile;
-    if(member!=null){final imgs=List<String>.from(member['images']??[]);Widget avatar=const CircleAvatar(child:Icon(Icons.spa));if(imgs.isNotEmpty){try{avatar=ClipRRect(borderRadius:BorderRadius.circular(9),child:appImage(imgs.first,width:52,height:52,fit:BoxFit.cover));}catch(_){}}profile=GlassPanel(radius:13,child:Padding(padding:const EdgeInsets.all(7),child:Row(children:[avatar,const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??'ملف العضو'}',style:const TextStyle(fontWeight:FontWeight.bold)),const Text('بطاقة ملف العضو',style:TextStyle(fontSize:11))])),const Icon(Icons.badge_outlined,color:rose,size:19)])));}
+    if(member!=null){final imgs=List<String>.from(member['images']??[]);Widget avatar=const CircleAvatar(child:Icon(Icons.spa));if(imgs.isNotEmpty){try{avatar=ClipRRect(borderRadius:BorderRadius.circular(9),child:appImage(imgs.first,width:52,height:52,fit:BoxFit.cover));}catch(_){}}final age=(member['age']??m['memberAge']??'-').toString();final location=memberLocationLabel(member).isNotEmpty?memberLocationLabel(member):(m['memberAddress']??'-').toString();profile=GlassPanel(radius:13,child:Padding(padding:const EdgeInsets.all(7),child:Row(children:[avatar,const SizedBox(width:8),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??m['memberName']??'ملف العضو'}',style:const TextStyle(fontWeight:FontWeight.bold)),Text('العمر: $age',style:const TextStyle(fontSize:11)),Text('الموقع: $location',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11))])),const Icon(Icons.badge_outlined,color:rose,size:19)])));}
     final tint=mine?const Color(0xFFE9D8B5):const Color(0xFFE8E0D5);
     final Widget messageContent=Column(crossAxisAlignment:CrossAxisAlignment.start,mainAxisSize:MainAxisSize.min,children:[profile!=null?InkWell(onTap:()=>openSharedMember(member!),child:profile!):bookingCard??Text('${m['text']??'تعذر العثور على ملف العضو'}',style:const TextStyle(height:1.35,fontSize:14)),_messageReactionSummary(m)]);
     return GestureDetector(onLongPress:()=>_showMessageReactions(m),child:Align(alignment:mine?Alignment.centerLeft:Alignment.centerRight,child:Container(
