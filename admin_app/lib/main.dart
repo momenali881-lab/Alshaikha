@@ -407,10 +407,31 @@ class _AdminHomeState extends State<AdminHome> {
     ])))));
   }
 
+  Future<void> updateAdminMessageReceipts(List<Map<String,dynamic>> messages) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final now = FieldValue.serverTimestamp();
+    for (final message in messages) {
+      final id = (message['id'] ?? '').toString();
+      if (id.isEmpty || id.startsWith('local_') || message['sender'] == 'الإدارة') continue;
+      final ref = FirebaseFirestore.instance.collection('messages').doc(id);
+      final updates = <String,dynamic>{};
+      if (message['deliveryStatus'] != 'delivered' && message['readAt'] == null) {
+        updates['deliveryStatus'] = 'delivered';
+        updates['deliveredAt'] = now;
+        message['deliveryStatus'] = 'delivered';
+      }
+      if (showChatConversation && selectedConversationId == message['conversationId'] && message['readAt'] == null) {
+        updates['readAt'] = now;
+        message['readAt'] = DateTime.now().toIso8601String();
+      }
+      if (updates.isNotEmpty) { try { await ref.set(updates, SetOptions(merge:true)); } catch (_) {} }
+    }
+  }
   Future<void> refresh({bool silent=false}) async {
     if(section=='analytics'){if(mounted)setState(()=>busy=false);return;}
     if(!silent && mounted)setState(()=>busy=true);
-    try { final data=await SharedStore.list(section); if(section=='members')data.sort(compareMembersNewestFirst); if(mounted)setState(()=>rows=data); }
+    try { final data=await SharedStore.list(section); if(section=='members')data.sort(compareMembersNewestFirst); if(section=='messages')await updateAdminMessageReceipts(data); if(mounted)setState(()=>rows=data); }
     catch(e){if(!silent&&mounted)note('تعذر تحميل البيانات: $e');}
     finally{if(mounted)setState(()=>busy=false);}
   }
