@@ -457,10 +457,32 @@ Future<void> openNotifications()async{
   }
  }
 
+ Future<void> updateClientMessageReceipts(List<Map<String,dynamic>> incoming) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return;
+  for (final message in incoming) {
+   if (message['sender'] == 'عميل') continue;
+   final id = (message['id'] ?? '').toString();
+   if (id.isEmpty || id.startsWith('local_')) continue;
+   final updates = <String,dynamic>{};
+   if (message['deliveryStatus'] != 'delivered' && message['readAt'] == null) {
+    updates['deliveryStatus'] = 'delivered';
+    updates['deliveredAt'] = FieldValue.serverTimestamp();
+    message['deliveryStatus'] = 'delivered';
+   }
+   if (tab == 1 && message['readAt'] == null) {
+    updates['readAt'] = FieldValue.serverTimestamp();
+    message['readAt'] = DateTime.now().toIso8601String();
+   }
+   if (updates.isNotEmpty) {
+    try { await FirebaseFirestore.instance.collection('messages').doc(id).set(updates, SetOptions(merge:true)); } catch (_) {}
+   }
+  }
+ }
  Future<void> load({bool silent=false})async{
   if(!silent&&mounted)setState(()=>busy=true);
   try{final r=await Future.wait([SharedStore.list('members'),SharedStore.list('sessions'),SharedStore.list('banners'),SharedStore.list('bookings'),SharedStore.list('favorites'),SharedStore.list('messages'),SharedStore.list('notifications'),SharedStore.list('announcements')]);
-   final incoming=<Map<String,dynamic>>[];final latestNotifications=r[6].where((n)=>n['target']=='customer'||n['target']=='all').toList();for(final item in latestNotifications){final id=(item['id']??'').toString();if(id.isEmpty)continue;if(!_notificationsInitialized){_seenNotificationIds.add(id);}else if(_seenNotificationIds.add(id)){incoming.add(item);}}_notificationsInitialized=true;if(mounted){setState((){members=(List<Map<String,dynamic>>.from(r[0])..sort(compareMembersNewestFirst));sessions=r[1];banners=r[2].where((b)=>b['active']!=false).take(7).toList();bookings=r[3];favorites=r[4];messages=(r[5].where((m)=>m['conversationId']==conversationId).toList()..sort((a,b)=>'${a['createdAt']??''}'.compareTo('${b['createdAt']??''}')));notifications=latestNotifications..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));announcements=r[7]..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));});}
+   final incoming=<Map<String,dynamic>>[];await updateClientMessageReceipts(r[5].where((m)=>m['conversationId']==conversationId).toList());final latestNotifications=r[6].where((n)=>n['target']=='customer'||n['target']=='all').toList();for(final item in latestNotifications){final id=(item['id']??'').toString();if(id.isEmpty)continue;if(!_notificationsInitialized){_seenNotificationIds.add(id);}else if(_seenNotificationIds.add(id)){incoming.add(item);}}_notificationsInitialized=true;if(mounted){setState((){members=(List<Map<String,dynamic>>.from(r[0])..sort(compareMembersNewestFirst));sessions=r[1];banners=r[2].where((b)=>b['active']!=false).take(7).toList();bookings=r[3];favorites=r[4];messages=(r[5].where((m)=>m['conversationId']==conversationId).toList()..sort((a,b)=>'${a['createdAt']??''}'.compareTo('${b['createdAt']??''}')));notifications=latestNotifications..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));announcements=r[7]..sort((a,b)=>'${b['createdAt']??''}'.compareTo('${a['createdAt']??''}'));});}
   }catch(e){if(!silent&&mounted)note('تعذر تحميل البيانات المشتركة: $e');}finally{if(mounted)setState(()=>busy=false);}
  }
  bool isFav(Map<String,dynamic> m)=>favorites.any((f)=>f['memberId']==m['id']);
@@ -496,7 +518,7 @@ Future<void> openNotifications()async{
   if(value.isEmpty||user==null||sendingMessage)return;
   final now=DateTime.now();
   final localId='local_${now.microsecondsSinceEpoch}';
-  final optimistic=<String,dynamic>{'id':localId,'_localId':localId,'conversationId':conversationId,'senderId':user.uid,'sender':'عميل','type':'text','text':value,'createdAt':now.toIso8601String(),'pending':true};
+  final optimistic=<String,dynamic>{'id':localId,'_localId':localId,'conversationId':conversationId,'senderId':user.uid,'sender':'عميل','type':'text','text':value,'deliveryStatus':'sent','createdAt':now.toIso8601String(),'pending':true};
   messageCtrl.clear();
   setState(()=>messages.add(optimistic));
   WidgetsBinding.instance.addPostFrameCallback((_){if(clientChatScrollController.hasClients)clientChatScrollController.animateTo(0,duration:const Duration(milliseconds:180),curve:Curves.easeOut);});
@@ -520,7 +542,7 @@ Future<void> openNotifications()async{
   if(members.isEmpty){note('لا يوجد أعضاء متاحون للمشاركة');return;}
   final chosen=await showModalBottomSheet<Map<String,dynamic>>(context:context,isScrollControlled:true,builder:(ctx)=>Directionality(textDirection:TextDirection.rtl,child:SafeArea(child:ListView(shrinkWrap:true,children:[const Padding(padding:EdgeInsets.all(16),child:Text('اختر ملف العضو لإرساله',style:TextStyle(fontSize:20,fontWeight:FontWeight.bold))),...members.map((m)=>ListTile(leading:photo(m,size:48),title:Text('${m['name']??''}'),subtitle:Text('ملف العضو'),onTap:()=>Navigator.pop(ctx,m)))]))));
   if(chosen==null)return;
-  await SharedStore.save('messages',{'conversationId':conversationId,'senderId':FirebaseAuth.instance.currentUser!.uid,'sender':'عميل','type':'memberProfile','memberId':chosen['id'],'memberName':chosen['name'],'text':'ملف العضو: ${chosen['name']}','createdAt':DateTime.now().toIso8601String()});
+  await SharedStore.save('messages',{'conversationId':conversationId,'senderId':FirebaseAuth.instance.currentUser!.uid,'sender':'عميل','type':'memberProfile','deliveryStatus':'sent','memberId':chosen['id'],'memberName':chosen['name'],'text':'ملف العضو: ${chosen['name']}','createdAt':DateTime.now().toIso8601String()});
   await SharedStore.save('notifications',{'target':'admin','createdBy':FirebaseAuth.instance.currentUser!.uid,'customerId':FirebaseAuth.instance.currentUser!.uid,'conversationId':conversationId,'type':'message','title':'مشاركة ملف عضو جديدة','body':'شارك العميل ملف العضو ${chosen['name']}','createdAt':DateTime.now().toIso8601String(),'read':false});
   _trackActivity('message');
   await load(silent:true);note('تم إرسال ملف العضو داخل المحادثة');
@@ -581,12 +603,18 @@ Future<void> openNotifications()async{
       Row(children:[ClipRRect(borderRadius:BorderRadius.circular(11),child:photo(member,size:62)),const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text('${member['name']??'عضو الكادر'}',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:15)),const SizedBox(height:4),Text('${formatIqdPrice(member['hourlyPrice'])} د.ع / ساعة',style:TextStyle(color:accent,fontWeight:FontWeight.w800)),const SizedBox(height:3),_memberInfoPill(member['available']==false?'غير متاح':'متاح للحجز',member['available']==false?Colors.grey:teal)])),Icon(Icons.open_in_new_rounded,color:accent)]),
       const SizedBox(height:7),Row(children:[Expanded(child:Text(member['hasPlace']==true?'يوجد مكان':'بدون مكان',style:TextStyle(fontSize:11,color:Theme.of(context).hintColor))),TextButton.icon(onPressed:()=>openMember(member),icon:const Icon(Icons.person_search_rounded,size:16),label:const Text('عرض الملف'))])
      ]))),
+     if(msg['type']=='audio')Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text((msg['audioName']??'بصمة صوتية').toString(),style:const TextStyle(fontWeight:FontWeight.w800)),
+      const SizedBox(height:5),
+      MemberVoicePlayer(url:(msg['audioPath']??'').toString()),
+      if(timeLabel.isNotEmpty)Padding(padding:const EdgeInsets.only(top:3),child:Text(timeLabel,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))),
+     ]),
      if(msg['type']=='bookingCard')bookingMessageCard(msg),
-     if(msg['type']!='memberProfile'&&msg['type']!='bookingCard'||member==null&&msg['type']=='memberProfile')
+     if(msg['type']!='memberProfile'&&msg['type']!='bookingCard'&&msg['type']!='audio'||member==null&&msg['type']=='memberProfile')
       Text.rich(TextSpan(children:[
        TextSpan(text:'${msg['text']??'تعذر العثور على ملف العضو'}'),
        if(timeLabel.isNotEmpty)TextSpan(text:'  $timeLabel',style:TextStyle(fontSize:9,color:Theme.of(context).hintColor)),
-       if(msg['pending']!=true&&timeLabel.isNotEmpty)WidgetSpan(alignment:PlaceholderAlignment.middle,child:Padding(padding:const EdgeInsetsDirectional.only(start:3),child:Icon(Icons.done_all_rounded,size:12,color:mine?accent:Theme.of(context).hintColor))),
+       if(msg['pending']!=true&&timeLabel.isNotEmpty)WidgetSpan(alignment:PlaceholderAlignment.middle,child:Padding(padding:const EdgeInsetsDirectional.only(start:3),child:Icon(msg['readAt']!=null?Icons.done_all_rounded:msg['deliveryStatus']=='delivered'?Icons.done_all_rounded:Icons.done_rounded,size:13,color:msg['readAt']!=null?const Color(0xFF1687E8):Theme.of(context).hintColor))),
       ]),style:TextStyle(fontSize:15,height:1.4,color:textColor)),
      if((msg['type']=='memberProfile'||msg['type']=='bookingCard')&&timeLabel.isNotEmpty)
       Padding(padding:const EdgeInsets.only(top:3),child:Text(timeLabel,style:TextStyle(fontSize:9,color:Theme.of(context).hintColor))),

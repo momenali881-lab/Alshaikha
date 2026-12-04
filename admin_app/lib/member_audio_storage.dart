@@ -61,6 +61,14 @@ class MemberAudioStorage {
     return {'url': playback['url'] ?? '', 'path': path, 'name': file.name};
   }
 
+  static Future<String> playbackUrl(String pathOrUrl) async {
+    if (pathOrUrl.startsWith('https://')) return pathOrUrl;
+    final data = await _adminRequest({'action': 'download', 'path': pathOrUrl});
+    final url = data['url'] ?? '';
+    if (url.isEmpty) throw StateError('تعذر إنشاء رابط تشغيل البصمة الصوتية');
+    return url;
+  }
+
   static Future<void> delete(String? path) async {
     if (path == null || path.isEmpty) return;
     if (path.startsWith('member_audio/')) {
