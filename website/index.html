@@ -1,78 +1,31 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#241832">
-  <meta name="description" content="الصفحة الرسمية لتحميل تطبيق الشيخة للعميل.">
-  <title>الشيخة | التطبيق الرسمي</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-</head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#241832"><title>تطبيق الشيخة</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:20px 14px 105px;background:#f8f5fa;color:#2d1e39;font-family:Tahoma,Arial,sans-serif;text-align:center}
+h1{font-size:25px;margin:10px 0 5px}.sub{color:#766b81;margin:0 0 20px}
+.gallery{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:8px 3px 18px;scrollbar-width:none}.gallery::-webkit-scrollbar{display:none}
+.slide{flex:0 0 82%;max-width:330px;scroll-snap-align:center;margin:0;background:white;padding:8px;border-radius:18px;box-shadow:0 5px 20px #2d1e3918}
+.slide img{display:block;width:100%;height:min(66vh,560px);object-fit:contain;background:#eee8f3;border-radius:12px}
+.nav{display:flex;justify-content:center;gap:9px;margin:4px 0 18px}.nav button{border:0;border-radius:50%;width:38px;height:38px;background:#e9dff0;color:#382448;font-size:22px}
+.count{color:#766b81;font-size:13px}
+.bottom{position:fixed;bottom:0;left:0;right:0;padding:13px 18px calc(13px + env(safe-area-inset-bottom));background:#fff;box-shadow:0 -4px 22px #2d1e3918;z-index:10}
+.download{display:block;max-width:440px;margin:auto;padding:15px;border-radius:14px;background:linear-gradient(100deg,#8b5acb,#d58bb8);color:white;text-decoration:none;font-size:19px;font-weight:bold}
+@media(min-width:700px){body{max-width:900px;margin:auto}.slide{flex-basis:300px}}
+</style></head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="#" aria-label="الشيخة">
-      <span class="brand-mark">ش</span><span>الشيخة</span>
-    </a>
-    <span class="official"><i></i> الموقع الرسمي</span>
-  </header>
-
-  <main>
-    <section class="hero">
-      <div class="hero-copy">
-        <span class="eyebrow">تطبيق الشيخة للعميل</span>
-        <h1>تجربتك تبدأ<br><em>من هنا</em></h1>
-        <p>كل ما تحتاجه في تطبيق واحد، بتجربة سهلة وتصميم أنيق.</p>
-        <a class="download-btn" id="downloadButton" href="#" aria-disabled="true">
-          <span class="download-icon">↓</span>
-          <span><b>تثبيت التطبيق</b><small id="downloadHint">سيُتاح التحميل قريباً</small></span>
-        </a>
-        <div class="safe-note">تنزيل مباشر لنسخة Android الرسمية</div>
-      </div>
-      <div class="hero-art" aria-label="معاينة تطبيق الشيخة">
-        <div class="glow"></div>
-        <div class="phone phone-back"><div class="phone-screen"><div class="mock-top"></div><div class="mock-card"></div><div class="mock-lines"></div><div class="mock-grid"><i></i><i></i><i></i></div></div></div>
-        <div class="phone phone-front"><div class="phone-screen"><div class="mock-top"></div><div class="mock-banner"></div><div class="mock-lines"></div><div class="mock-card small"></div><div class="mock-grid"><i></i><i></i><i></i></div></div></div>
-        <span class="sparkle one">✦</span><span class="sparkle two">✧</span>
-      </div>
-    </section>
-
-    <section class="preview-section">
-      <div class="section-heading"><span class="eyebrow">اكتشف التطبيق</span><h2>صور من داخل التطبيق</h2><p>تعرّف على الواجهات والميزات قبل التثبيت.</p></div>
-      <div class="gallery-wrap">
-        <button class="gallery-arrow prev" id="prev" aria-label="الصورة السابقة">‹</button>
-        <div class="gallery" id="gallery">
-          <figure class="shot"><img src="images/screenshot-1.jpg" alt="لقطة شاشة 1"><figcaption>الواجهة الرئيسية</figcaption></figure>
-          <figure class="shot"><img src="images/screenshot-2.jpg" alt="لقطة شاشة 2"><figcaption>استكشف الملفات</figcaption></figure>
-          <figure class="shot"><img src="images/screenshot-3.jpg" alt="لقطة شاشة 3"><figcaption>تفاصيل التطبيق</figcaption></figure>
-          <figure class="shot"><img src="images/screenshot-4.jpg" alt="لقطة شاشة 4"><figcaption>المحادثات</figcaption></figure>
-          <figure class="shot"><img src="images/screenshot-5.jpg" alt="لقطة شاشة 5"><figcaption>حسابك</figcaption></figure>
-        </div>
-        <button class="gallery-arrow next" id="next" aria-label="الصورة التالية">›</button>
-      </div>
-      <div class="dots" id="dots" aria-label="التنقل بين الصور"></div>
-    </section>
-
-    <section class="features">
-      <div class="section-heading"><span class="eyebrow">مصمم لراحتك</span><h2>مميزات تطبيق الشيخة</h2></div>
-      <div class="feature-grid">
-        <article><span>✧</span><h3>تجربة سهلة</h3><p>واجهة عربية واضحة وسهلة الاستخدام.</p></article>
-        <article><span>♡</span><h3>قائمة المفضلة</h3><p>احتفظ بما تريد الرجوع إليه بسهولة.</p></article>
-        <article><span>◌</span><h3>الحجوزات</h3><p>تابع حجوزاتك وتفاصيلها من مكان واحد.</p></article>
-        <article><span>✉</span><h3>تواصل مباشر</h3><p>تابع رسائلك مع إدارة المركز داخل التطبيق.</p></article>
-      </div>
-    </section>
-
-    <section class="bottom-cta">
-      <span class="brand-mark">ش</span><h2>جاهز لتجربة الشيخة؟</h2>
-      <p>حمّل تطبيق العميل وابدأ الآن.</p>
-      <a class="download-btn" id="downloadButtonBottom" href="#" aria-disabled="true"><span class="download-icon">↓</span><span><b>تثبيت التطبيق</b><small>Android · <span id="version">أحدث إصدار</span></small></span></a>
-    </section>
-  </main>
-  <footer><span>© <span id="year"></span> الشيخة</span><span>الموقع الرسمي لتطبيق العميل</span></footer>
-  <script src="config.js"></script>
-  <script src="script.js"></script>
+<h1>تطبيق الشيخة</h1><p class="sub">صور من داخل التطبيق</p>
+<div class="gallery" id="gallery">
+<figure class="slide"><img src="images/screenshot-1.jpg" alt="صورة التطبيق 1"></figure>
+<figure class="slide"><img src="images/screenshot-2.jpg" alt="صورة التطبيق 2"></figure>
+<figure class="slide"><img src="images/screenshot-3.jpg" alt="صورة التطبيق 3"></figure>
+<figure class="slide"><img src="images/screenshot-4.jpg" alt="صورة التطبيق 4"></figure>
+<figure class="slide"><img src="images/screenshot-5.jpg" alt="صورة التطبيق 5"></figure>
+</div>
+<div class="nav"><button id="prev" aria-label="السابق">‹</button><button id="next" aria-label="التالي">›</button></div>
+<div class="count">مرّر الصور يميناً ويساراً لمشاهدة جميع الصور</div>
+<div class="bottom"><a class="download" id="download" href="https://github.com/momenali881-lab/Alshaikha/releases/download/V546/app-arm64-v8a-release.apk">تنزيل تطبيق الشيخة</a></div>
 </body>
 </html>
