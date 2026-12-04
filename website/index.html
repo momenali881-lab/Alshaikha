@@ -2,30 +2,25 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#241832"><title>تطبيق الشيخة</title>
+<meta name="theme-color" content="#f8f5fa">
+<title> </title>
 <style>
-*{box-sizing:border-box}body{margin:0;padding:20px 14px 105px;background:#f8f5fa;color:#2d1e39;font-family:Tahoma,Arial,sans-serif;text-align:center}
-h1{font-size:25px;margin:10px 0 5px}.sub{color:#766b81;margin:0 0 20px}
-.gallery{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding:8px 3px 18px;scrollbar-width:none}.gallery::-webkit-scrollbar{display:none}
-.slide{flex:0 0 82%;max-width:330px;scroll-snap-align:center;margin:0;background:white;padding:8px;border-radius:18px;box-shadow:0 5px 20px #2d1e3918}
-.slide img{display:block;width:100%;height:min(66vh,560px);object-fit:contain;background:#eee8f3;border-radius:12px}
-.nav{display:flex;justify-content:center;gap:9px;margin:4px 0 18px}.nav button{border:0;border-radius:50%;width:38px;height:38px;background:#e9dff0;color:#382448;font-size:22px}
-.count{color:#766b81;font-size:13px}
-.bottom{position:fixed;bottom:0;left:0;right:0;padding:13px 18px calc(13px + env(safe-area-inset-bottom));background:#fff;box-shadow:0 -4px 22px #2d1e3918;z-index:10}
-.download{display:block;max-width:440px;margin:auto;padding:15px;border-radius:14px;background:linear-gradient(100deg,#8b5acb,#d58bb8);color:white;text-decoration:none;font-size:19px;font-weight:bold}
-@media(min-width:700px){body{max-width:900px;margin:auto}.slide{flex-basis:300px}}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{background:#f8f5fa;padding:10px 0 88px}
+.gallery{height:100%;display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;align-items:center;padding:0 10px}
+.gallery::-webkit-scrollbar{display:none}
+.slide{flex:0 0 88vw;height:100%;max-width:440px;scroll-snap-align:center;margin:0;display:flex;align-items:center;justify-content:center}
+.slide img{width:100%;height:100%;object-fit:contain;display:block}
+.bottom{position:fixed;bottom:0;left:0;right:0;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fff;z-index:5}
+.download{display:block;max-width:440px;margin:auto;padding:14px;border-radius:13px;background:linear-gradient(100deg,#8b5acb,#d58bb8);color:white;text-align:center;text-decoration:none;font:bold 18px Tahoma,Arial,sans-serif}
 </style></head>
 <body>
-<h1>تطبيق الشيخة</h1><p class="sub">صور من داخل التطبيق</p>
-<div class="gallery" id="gallery">
-<figure class="slide"><img src="images/screenshot-1.jpg" alt="صورة التطبيق 1"></figure>
-<figure class="slide"><img src="images/screenshot-2.jpg" alt="صورة التطبيق 2"></figure>
-<figure class="slide"><img src="images/screenshot-3.jpg" alt="صورة التطبيق 3"></figure>
-<figure class="slide"><img src="images/screenshot-4.jpg" alt="صورة التطبيق 4"></figure>
-<figure class="slide"><img src="images/screenshot-5.jpg" alt="صورة التطبيق 5"></figure>
+<div class="gallery">
+<figure class="slide"><img src="images/screenshot-1.jpg" alt=""></figure>
+<figure class="slide"><img src="images/screenshot-2.jpg" alt=""></figure>
+<figure class="slide"><img src="images/screenshot-3.jpg" alt=""></figure>
+<figure class="slide"><img src="images/screenshot-4.jpg" alt=""></figure>
+<figure class="slide"><img src="images/screenshot-5.jpg" alt=""></figure>
 </div>
-<div class="nav"><button id="prev" aria-label="السابق">‹</button><button id="next" aria-label="التالي">›</button></div>
-<div class="count">مرّر الصور يميناً ويساراً لمشاهدة جميع الصور</div>
-<div class="bottom"><a class="download" id="download" href="https://github.com/momenali881-lab/Alshaikha/releases/download/V546/app-arm64-v8a-release.apk">تنزيل تطبيق الشيخة</a></div>
-</body>
-</html>
+<div class="bottom"><a class="download" href="https://github.com/momenali881-lab/Alshaikha/releases/download/V546/app-arm64-v8a-release.apk">تنزيل التطبيق</a></div>
+</body></html>
