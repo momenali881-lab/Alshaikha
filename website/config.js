@@ -1,7 +1,6 @@
-// غيّر هذه القيم بعد رفع ملف APK والصور.
+// رابط ملف تطبيق العميل المرفوع إلى GitHub Releases.
 window.ALSHAIKHA_SITE = {
-  // ضع رابط التنزيل المباشر لملف APK الذي رفعته إلى Firebase Storage.
-  apkUrl: "",
-  version: "أحدث إصدار",
-  // الصور التي ستظهر في معرض الصفحة: images/screenshot-1.jpg إلى screenshot-5.jpg
+  apkUrl: "https://github.com/momenali881-lab/Alshaikha/releases/download/V546/app-arm64-v8a-release.apk",
+  version: "V546",
+  // الصور: images/screenshot-1.jpg إلى screenshot-5.jpg
 };
