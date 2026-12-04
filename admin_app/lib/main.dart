@@ -1026,7 +1026,7 @@ class _AdminHomeState extends State<AdminHome> {
             onTap:(){setState((){selectedConversationId=id;showChatConversation=true;});markConversationRead(id);}
           );
         }
-      )));
+      ))]);
     }
     final id=selectedConversationId;if(id==null)return const Center(child:Text('لم يتم اختيار محادثة'));
     final messages=rows.where((m)=>m['conversationId']?.toString()==id).toList()..sort((x,y)=>(x['createdAt']?.toString()??'').compareTo(y['createdAt']?.toString()??''));
